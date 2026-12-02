@@ -19,11 +19,23 @@
   box-sizing: border-box;
 }
 
-html, body {
+html {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  overflow-x: hidden;
+  /* clip tidak membuat scroll container baru seperti hidden */
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  overflow-x: clip;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 body {
@@ -32,7 +44,8 @@ body {
   font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  overscroll-behavior-y: none;
+  overscroll-behavior-y: auto;
+  overflow-anchor: none;
 }
 
 button, input {
@@ -321,6 +334,59 @@ button {
   height: auto;
   border-radius: 2px;
   object-fit: cover;
+  /* cegah layout shift & gambar kosong mengambil alih layar */
+  background: rgba(185, 169, 141, 0.14);
+}
+
+.photo-frame picture {
+  display: block;
+  width: 100%;
+}
+
+/* Beranda kecil untuk foto yang diselipkan di tiap halaman. */
+.photo-peek {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+}
+
+.photo-peek--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+.photo-peek .photo-frame {
+  width: 100%;
+  max-width: none;
+  padding: 7px 7px 28px;
+}
+
+.photo-peek .photo-caption {
+  font-size: 0.82rem;
+  bottom: 8px;
+}
+
+.photo-strip {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  padding: 6px 4px 18px;
+  margin: 0 -4px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.photo-strip > * {
+  flex: 0 0 min(72vw, 240px);
+  scroll-snap-align: center;
+}
+
+/* Halaman yang panjang harus selalu bisa digulir penuh. */
+.page-scroll {
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: clip;
 }
 
 .photo-caption {

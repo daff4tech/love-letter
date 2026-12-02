@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronDown, FastForward, Heart } from "lucide-react";
 import PhotoGallery from "./PhotoGallery";
+import PhotoFrame from "./PhotoFrame";
+import { photos } from "@/lib/config";
 import { letterMeta, letterSections } from "@/lib/letter";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
@@ -112,7 +114,7 @@ export default function Letter({ onFinish }) {
   }, [activeIndex, showAll, reduced]);
 
   return (
-    <section className="relative min-h-[100dvh] w-full overflow-hidden bg-[linear-gradient(180deg,#171923_0%,#1d202c_42%,#23202a_100%)] px-4 pb-28 pt-12">
+    <section className="relative min-h-[100dvh] w-full bg-[linear-gradient(180deg,#171923_0%,#1d202c_42%,#23202a_100%)] px-4 pb-32 pt-12">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(80%_100%_at_50%_0%,rgba(185,169,141,0.14),rgba(23,25,35,0))]" />
 
       <div className="relative mx-auto flex w-full max-w-[640px] flex-col items-center">
@@ -156,7 +158,7 @@ export default function Letter({ onFinish }) {
               return (
                 <motion.div
                   key={section.id}
-                  initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
+                  initial={reduced ? false : { opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.55, ease: "easeOut" }}
                 >
@@ -170,6 +172,18 @@ export default function Letter({ onFinish }) {
                       onComplete={handleComplete}
                       showCaret={isActive}
                     />
+                  )}
+
+                  {/* Foto diselipkan di sela surat, bukan hanya di akhir. */}
+                  {section.id === "kenangan" && (
+                    <div className="mx-auto mt-8 w-full max-w-[268px]">
+                      <PhotoFrame photo={photos.letter[0]} index={1} />
+                    </div>
+                  )}
+                  {section.id === "harapan" && (
+                    <div className="mx-auto mt-8 w-full max-w-[244px]">
+                      <PhotoFrame photo={photos.letter[1]} index={0} />
+                    </div>
                   )}
                 </motion.div>
               );
@@ -195,7 +209,7 @@ export default function Letter({ onFinish }) {
         <AnimatePresence>
           {!allDone && (
             <motion.div
-              className="sticky bottom-5 z-20 mt-6 flex justify-center"
+              className="pointer-events-none sticky bottom-5 z-20 mt-6 flex justify-center [&>button]:pointer-events-auto"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
@@ -216,12 +230,12 @@ export default function Letter({ onFinish }) {
         <AnimatePresence>
           {showPhotos && (
             <motion.div
-              className="mt-20 w-full"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.8 }}
+              className="mt-16 w-full"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7 }}
             >
-              <div className="mb-10 flex flex-col items-center text-center">
+              <div className="flex flex-col items-center text-center">
                 <p className="font-mono-accent text-[10px] uppercase tracking-[0.3em] text-champagne">
                   sedikit jejak kita
                 </p>
@@ -230,9 +244,11 @@ export default function Letter({ onFinish }) {
                 </p>
               </div>
 
-              <PhotoGallery />
+              <div className="mt-8">
+                <PhotoGallery />
+              </div>
 
-              <div className="mt-16 flex flex-col items-center">
+              <div className="mt-14 flex flex-col items-center">
                 <p className="font-letter text-pretty text-center text-[1.2rem] italic leading-relaxed text-[rgba(245,240,232,0.82)]">
                   masih ada satu halaman lagi.
                 </p>

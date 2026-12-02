@@ -4,8 +4,9 @@ import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, LockKeyhole } from "lucide-react";
 import Starfield from "./Starfield";
+import PhotoFrame from "./PhotoFrame";
 import { FadeIn, PrimaryButton } from "./ui";
-import { siteConfig } from "@/lib/config";
+import { photos, siteConfig } from "@/lib/config";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 export default function PasswordGate({ onUnlocked }) {
@@ -53,7 +54,7 @@ export default function PasswordGate({ onUnlocked }) {
   }
 
   return (
-    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden sky-glow px-6 py-14">
+    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center sky-glow px-6 py-14">
       <Starfield count={72} />
 
       <AnimatePresence>
@@ -172,9 +173,15 @@ export default function PasswordGate({ onUnlocked }) {
         </FadeIn>
 
         <FadeIn delay={0.6}>
-          <p className="font-mono-accent mt-10 text-[10px] tracking-[0.14em] text-[rgba(245,240,232,0.34)]">
+          <p className="font-mono-accent mt-9 text-[10px] tracking-[0.14em] text-[rgba(245,240,232,0.34)]">
             {siteConfig.tagline}
           </p>
+        </FadeIn>
+
+        <FadeIn delay={0.72} className="mt-9 w-full">
+          <div className="mx-auto w-full max-w-[218px]">
+            <PhotoFrame photo={photos.gate} index={0} maxWidth={218} />
+          </div>
         </FadeIn>
       </motion.div>
     </section>

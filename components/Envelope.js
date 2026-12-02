@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { MailOpen } from "lucide-react";
 import Starfield from "./Starfield";
+import PhotoFrame from "./PhotoFrame";
 import { FadeIn, PrimaryButton } from "./ui";
+import { photos } from "@/lib/config";
 import { letterMeta } from "@/lib/letter";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
@@ -19,7 +21,7 @@ export default function Envelope({ onOpen }) {
   }, [opening, onOpen, reduced]);
 
   return (
-    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden sky-glow-soft px-6 py-14">
+    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center sky-glow-soft px-6 py-14">
       <Starfield count={44} seed={43} />
 
       <div className="relative z-10 flex w-full max-w-[380px] flex-col items-center text-center">
@@ -82,7 +84,13 @@ export default function Envelope({ onOpen }) {
           </div>
         </FadeIn>
 
-        <FadeIn delay={0.48} className="mt-12 w-full">
+        <FadeIn delay={0.44} className="mt-9 w-full">
+          <div className="mx-auto w-full max-w-[200px]">
+            <PhotoFrame photo={photos.envelope} index={2} maxWidth={200} />
+          </div>
+        </FadeIn>
+
+        <FadeIn delay={0.54} className="mt-9 w-full">
           {!opening ? (
             <PrimaryButton className="w-full" onClick={() => setOpening(true)}>
               <MailOpen size={17} strokeWidth={1.7} />

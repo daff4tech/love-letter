@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import Starfield from "./Starfield";
+import PhotoFrame from "./PhotoFrame";
 import { FadeIn, PrimaryButton } from "./ui";
+import { photos } from "@/lib/config";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 
 // Pola konstelasi sederhana. Satu bintang sengaja dikosongkan.
@@ -59,7 +61,7 @@ export default function StarGame({ onComplete }) {
   }
 
   return (
-    <section className="relative flex min-h-[100dvh] w-full flex-col items-center overflow-hidden sky-glow-soft px-5 pb-10 pt-12">
+    <section className="relative flex min-h-[100dvh] w-full flex-col items-center sky-glow-soft px-5 pb-14 pt-12">
       <Starfield count={80} seed={21} />
 
       <div className="relative z-10 flex w-full max-w-[430px] flex-1 flex-col items-center">
@@ -269,6 +271,10 @@ export default function StarGame({ onComplete }) {
               <p className="text-pretty mt-3 max-w-[320px] text-[0.95rem] leading-relaxed text-[rgba(245,240,232,0.8)]">
                 selamattt sayangg, sekarang ada sesuatu yang mau kakaa kasih.
               </p>
+
+              <div className="mx-auto mt-7 w-full max-w-[208px]">
+                <PhotoFrame photo={photos.game} index={1} maxWidth={208} />
+              </div>
 
               <PrimaryButton className="mt-7 w-full max-w-[320px]" onClick={onComplete}>
                 bukaaa suratnya yaa sayngg

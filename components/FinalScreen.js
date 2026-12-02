@@ -3,12 +3,14 @@
 import { motion } from "framer-motion";
 import { Heart, RotateCcw } from "lucide-react";
 import Starfield from "./Starfield";
+import PhotoFrame from "./PhotoFrame";
 import { FadeIn, GhostButton } from "./ui";
+import { photos } from "@/lib/config";
 import { finalCopy } from "@/lib/letter";
 
 export default function FinalScreen({ onRestart }) {
   return (
-    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-hidden sky-glow px-6 py-16 text-center">
+    <section className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center sky-glow px-6 pb-24 pt-16 text-center">
       <Starfield count={56} seed={77} />
 
       <div className="relative z-10 flex w-full max-w-[380px] flex-col items-center">
@@ -35,11 +37,17 @@ export default function FinalScreen({ onRestart }) {
           </p>
         </FadeIn>
 
-        <FadeIn delay={0.42}>
-          <div className="mt-10 h-px w-16 bg-[rgba(185,169,141,0.45)]" />
+        <FadeIn delay={0.42} className="w-full">
+          <div className="mx-auto mt-10 w-full max-w-[218px]">
+            <PhotoFrame photo={photos.final} index={2} maxWidth={218} />
+          </div>
         </FadeIn>
 
         <FadeIn delay={0.5}>
+          <div className="mx-auto mt-10 h-px w-16 bg-[rgba(185,169,141,0.45)]" />
+        </FadeIn>
+
+        <FadeIn delay={0.58}>
           <p className="font-mono-accent mt-6 text-[11px] tracking-[0.12em] text-champagne">
             {finalCopy.credit}
           </p>
