@@ -15,15 +15,19 @@ Repository: https://github.com/daff4tech/love-letter
 ## Isi website
 
 1. **Private Access** — gerbang password dengan verifikasi server-side,
-   session cookie HttpOnly/Secure/SameSite, dan pembatasan percobaan.
+   session cookie HttpOnly/Secure/SameSite, pembatasan percobaan, dan satu
+   foto kenangan di bawahnya.
 2. **Find the Missing Star** — mini game konstelasi satu level yang ringan dan
-   nyaman dimainkan lewat sentuhan.
-3. **The Letter** — animasi amplop terbuka, surat ivory dengan efek typing
-   halus dan tombol untuk langsung menampilkan seluruh teks.
+   nyaman dimainkan lewat sentuhan; foto muncul setelah bintang ditemukan.
+3. **The Letter** — animasi amplop terbuka (dengan foto), surat ivory dengan
+   efek typing halus, foto selingan di tengah surat, dan tombol untuk langsung
+   menampilkan seluruh teks.
 4. **Final Screen** — penutup minimalis dan tombol kembali ke awal.
 
-Musik bersifat opsional dan tidak pernah autoplay. Foto memakai placeholder
-elegan jika aset belum tersedia.
+Musik bersifat opsional dan tidak pernah autoplay. Foto disebar ke beberapa
+halaman (gerbang, game, amplop, sela surat, penutup) dan memakai placeholder
+elegan jika aset belum tersedia. Halaman panjang selalu dapat digulir; tidak
+ada pengunci scroll atau transisi yang membuat layar kosong.
 
 ## Struktur folder
 
@@ -97,8 +101,9 @@ Buka `http://localhost:3000`.
 
 - **Teks surat**: `lib/letter.js`. Pertahankan gaya bahasa asli.
 - **Nama, tagline, tanggal, daftar foto**: `lib/config.js`.
-- **Foto**: ganti file di `public/photos/` atau ubah path dan caption di
-  `lib/config.js`.
+- **Foto**: ganti file di `public/photos/` lalu atur `photos.gate`,
+  `photos.game`, `photos.envelope`, `photos.letter`, `photos.letterGallery`,
+  dan `photos.final` di `lib/config.js`.
 - **Musik**: letakkan file resmi di `public/audio/shape-of-my-heart.mp3`
   atau isi `NEXT_PUBLIC_MUSIC_URL`.
 - **Password**: buat hash baru dengan `node scripts/hash-password.mjs <password>`.
