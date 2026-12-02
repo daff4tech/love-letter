@@ -20,9 +20,9 @@ Repository: https://github.com/daff4tech/love-letter
    kenangan di bawahnya.
 2. **Find the Missing Star** — mini game konstelasi satu level yang ringan dan
    nyaman dimainkan lewat sentuhan; foto muncul setelah bintang ditemukan.
-3. **The Letter** — animasi amplop terbuka (dengan foto), surat ivory dengan
-   efek typing halus, foto selingan di tengah surat, dan tombol untuk langsung
-   menampilkan seluruh teks.
+3. **The Letter** — cukup tekan amplopnya untuk membuka surat tanpa tombol
+   terpisah (dengan foto), lalu surat ivory dengan efek typing halus, foto
+   selingan di tengah surat, dan tombol untuk langsung menampilkan seluruh teks.
 4. **Final Screen** — penutup minimalis dan tombol kembali ke awal.
 
 Musik **Shape of My Heart** disertakan dari file Google Drive pemilik project

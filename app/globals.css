@@ -194,6 +194,26 @@ button {
 }
 
 /* ---------- amplop ---------- */
+.envelope-touch {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.envelope-touch:disabled {
+  cursor: default;
+}
+
+.envelope-touch:focus-visible {
+  outline: 2px solid rgba(214, 190, 143, 0.8);
+  outline-offset: 8px;
+  border-radius: 18px;
+}
+
 .envelope-scene {
   perspective: 1200px;
 }

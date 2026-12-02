@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { MailOpen } from "lucide-react";
 import Starfield from "./Starfield";
 import PhotoFrame from "./PhotoFrame";
-import { FadeIn, PrimaryButton } from "./ui";
+import { FadeIn } from "./ui";
 import { photos } from "@/lib/config";
 import { letterMeta } from "@/lib/letter";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
@@ -45,6 +44,13 @@ export default function Envelope({ onOpen }) {
 
         <FadeIn delay={0.32} className="mt-12 w-full">
           <div className="envelope-scene flex justify-center">
+            <button
+              type="button"
+              className="envelope-touch"
+              onClick={() => !opening && setOpening(true)}
+              disabled={opening}
+              aria-label={opening ? "Sedang membuka surat" : "Buka surat"}
+            >
             <motion.div
               className="envelope-body"
               animate={
@@ -81,6 +87,7 @@ export default function Envelope({ onOpen }) {
                 A
               </motion.div>
             </motion.div>
+            </button>
           </div>
         </FadeIn>
 
@@ -92,10 +99,9 @@ export default function Envelope({ onOpen }) {
 
         <FadeIn delay={0.54} className="mt-9 w-full">
           {!opening ? (
-            <PrimaryButton className="w-full" onClick={() => setOpening(true)}>
-              <MailOpen size={17} strokeWidth={1.7} />
-              buka suratnya
-            </PrimaryButton>
+            <p className="font-mono-accent text-[11px] tracking-[0.18em] text-[rgba(245,240,232,0.6)]">
+              tekan amplopnya, yaa
+            </p>
           ) : (
             <p className="font-mono-accent text-[11px] tracking-[0.18em] text-champagne">
               membuka lipatan kertas...
