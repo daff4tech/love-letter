@@ -3,7 +3,7 @@
 import PhotoFrame from "./PhotoFrame";
 import { photos } from "@/lib/config";
 
-// Foto di surat disusun vertikal agar nyaman dibaca di smartphone.
+// Galeri foto di bagian bawah surat.
 export default function PhotoGallery({ items = photos.letterGallery }) {
   return (
     <div className="photo-peek">

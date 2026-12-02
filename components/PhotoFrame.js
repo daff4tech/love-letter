@@ -18,12 +18,15 @@ export default function PhotoFrame({
   const [failed, setFailed] = useState(false);
   const reduced = usePrefersReducedMotion();
   const rotate = rotation ?? ROTATIONS[index % ROTATIONS.length];
+  // Browser lama tanpa IntersectionObserver tetap menampilkan foto.
+  const canObserve =
+    typeof window !== "undefined" && "IntersectionObserver" in window;
 
   return (
     <motion.figure
       className={`photo-frame ${className}`}
       style={{ rotate, maxWidth }}
-      initial={reduced ? false : { opacity: 0, y: 22 }}
+      initial={reduced || !canObserve ? false : { opacity: 0, y: 22 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
       transition={{ duration: 0.65, ease: "easeOut" }}
