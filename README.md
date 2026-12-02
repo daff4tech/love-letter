@@ -8,6 +8,10 @@ Dibangun dengan Next.js (App Router), JavaScript, Tailwind CSS, Framer Motion,
 dan Lucide Icons. Seluruh antarmuka berbahasa Indonesia. Tidak memakai layanan
 atau API berbayar.
 
+**Production:** https://for-adee-luna.vercel.app
+
+Repository: https://github.com/daff4tech/love-letter
+
 ## Isi website
 
 1. **Private Access** — gerbang password dengan verifikasi server-side,
