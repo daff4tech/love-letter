@@ -146,3 +146,4 @@ Catatan pengujian: Chromium/Playwright tidak dapat diunduh di sandbox ini,
 sehingga pengujian interaksi dilakukan melalui jsdom terhadap komponen React
 produksi, bukan screenshot browser. Untuk pemeriksaan visual menyeluruh,
 buka website di smartphone setelah deployment.
+<!-- untuk adee luna, dengan sepenuh hati -->
