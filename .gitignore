@@ -42,3 +42,6 @@ next-env.d.ts
 
 # simpan template env tanpa rahasia
 !.env.example
+
+# unduhan sementara dari Google Drive
+/google_drive/

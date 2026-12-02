@@ -1,17 +1,38 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Music2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { siteConfig } from "@/lib/config";
 
-// Player bersifat opsional: jika file audio tidak tersedia, UI tetap tenang.
-export default function MusicPlayer({ active }) {
+// Player mencoba autoplay sejak halaman dibuka. Browser HP umumnya baru
+// mengizinkan suara setelah interaksi pertama, jadi player juga mendengarkan
+// sentuhan/keyboard pertama lalu langsung memulai musik tanpa tombol play.
+export default function MusicPlayer({ active, playSignal = 0 }) {
   const audioRef = useRef(null);
+  const wantsToPlayRef = useRef(true);
   const [available, setAvailable] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [waitingGesture, setWaitingGesture] = useState(false);
+
+  const startPlayback = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio || !wantsToPlayRef.current) return;
+
+    try {
+      audio.muted = false;
+      await audio.play();
+      setMuted(false);
+      setPlaying(true);
+      setWaitingGesture(false);
+    } catch {
+      // Autoplay bersuara diblokir: tunggu sentuhan pertama pengguna.
+      setPlaying(false);
+      setWaitingGesture(true);
+    }
+  }, []);
 
   useEffect(() => {
     if (!active) return;
@@ -21,38 +42,77 @@ export default function MusicPlayer({ active }) {
     const handleCanPlay = () => setAvailable(true);
     const handleError = () => setAvailable(false);
     const handleEnded = () => setPlaying(false);
+    const handlePause = () => setPlaying(false);
+    const handlePlay = () => {
+      // Begitu suara benar-benar jalan, kontrol harus langsung tersedia
+      // meskipun event canplaythrough belum sempat terpanggil.
+      setAvailable(true);
+      setPlaying(true);
+      setWaitingGesture(false);
+    };
 
     audio.addEventListener("canplaythrough", handleCanPlay);
+    audio.addEventListener("loadeddata", handleCanPlay);
     audio.addEventListener("error", handleError);
     audio.addEventListener("ended", handleEnded);
+    audio.addEventListener("pause", handlePause);
+    audio.addEventListener("play", handlePlay);
 
-    // Cek ketersediaan file tanpa memulai playback otomatis.
     audio.load();
 
     return () => {
       audio.removeEventListener("canplaythrough", handleCanPlay);
+      audio.removeEventListener("loadeddata", handleCanPlay);
       audio.removeEventListener("error", handleError);
       audio.removeEventListener("ended", handleEnded);
+      audio.removeEventListener("pause", handlePause);
+      audio.removeEventListener("play", handlePlay);
     };
   }, [active]);
+
+  // Percobaan autoplay saat player aktif / setelah tombol Buka ditekan.
+  useEffect(() => {
+    if (!active) return;
+    wantsToPlayRef.current = true;
+    const timer = setTimeout(() => {
+      startPlayback();
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [active, playSignal, startPlayback]);
+
+  // Sentuhan atau keyboard pertama membuka kunci autoplay di HP.
+  useEffect(() => {
+    if (!active || !waitingGesture) return;
+
+    const unlock = () => {
+      startPlayback();
+    };
+
+    window.addEventListener("pointerdown", unlock, { once: true, passive: true });
+    window.addEventListener("touchstart", unlock, { once: true, passive: true });
+    window.addEventListener("keydown", unlock, { once: true });
+
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("touchstart", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [active, waitingGesture, startPlayback]);
 
   async function togglePlay() {
     const audio = audioRef.current;
     if (!audio || !available) return;
 
     if (playing) {
+      wantsToPlayRef.current = false;
       audio.pause();
       setPlaying(false);
+      setWaitingGesture(false);
       return;
     }
 
-    try {
-      await audio.play();
-      setPlaying(true);
-    } catch {
-      setPlaying(false);
-      setAvailable(false);
-    }
+    wantsToPlayRef.current = true;
+    await startPlayback();
   }
 
   function toggleMute() {
@@ -67,7 +127,7 @@ export default function MusicPlayer({ active }) {
 
   return (
     <div className="music-dock">
-      <audio ref={audioRef} src={siteConfig.musicSrc} preload="none" loop />
+      <audio ref={audioRef} src={siteConfig.musicSrc} preload="auto" loop />
 
       <motion.div
         className="music-pill"
@@ -126,7 +186,7 @@ export default function MusicPlayer({ active }) {
           </>
         ) : (
           <span className="pr-2 font-mono-accent text-[9px] uppercase tracking-[0.16em] text-[rgba(245,240,232,0.45)]">
-            musik belum tersedia
+            {waitingGesture ? "sentuh untuk musik" : "musik belum tersedia"}
           </span>
         )}
       </motion.div>

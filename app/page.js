@@ -32,6 +32,7 @@ export default function Home() {
   const reduced = usePrefersReducedMotion();
   const [stage, setStage] = useState(STAGES.gate);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [musicSignal, setMusicSignal] = useState(0);
 
   useDocumentScroll(stage);
 
@@ -69,6 +70,13 @@ export default function Home() {
       cancelled = true;
       clearTimeout(fallback);
     };
+  }, []);
+
+  // Begitu password benar dan tombol "Buka" ditekan, musik mulai dari
+  // gestur pengguna tersebut (paling andal untuk autoplay di HP).
+  const handleUnlocked = useCallback(() => {
+    setMusicSignal((value) => value + 1);
+    setStage(STAGES.game);
   }, []);
 
   const handleRestart = useCallback(async () => {
@@ -116,7 +124,7 @@ export default function Home() {
           >
             <StageContent
               stage={stage}
-              onUnlocked={goTo(STAGES.game)}
+              onUnlocked={handleUnlocked}
               onGameComplete={goTo(STAGES.envelope)}
               onEnvelopeOpen={goTo(STAGES.letter)}
               onLetterFinish={goTo(STAGES.final)}
@@ -125,7 +133,7 @@ export default function Home() {
           </motion.div>
         </AnimatePresence>
 
-        <MusicPlayer active={stage !== STAGES.gate} />
+        <MusicPlayer active={stage !== STAGES.gate} playSignal={musicSignal} />
       </main>
     </ErrorBoundary>
   );

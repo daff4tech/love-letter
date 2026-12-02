@@ -24,7 +24,10 @@ Repository: https://github.com/daff4tech/love-letter
    menampilkan seluruh teks.
 4. **Final Screen** — penutup minimalis dan tombol kembali ke awal.
 
-Musik bersifat opsional dan tidak pernah autoplay. Foto disebar ke beberapa
+Musik **Shape of My Heart** disertakan dari file Google Drive pemilik project.
+Player mencoba autoplay saat halaman dibuka; karena batasan browser HP, musik
+baru bersuara setelah pengguna menekan tombol "Buka" atau sentuhan pertama.
+Tombol Play/Pause dan Mute selalu tersedia. Foto disebar ke beberapa
 halaman (gerbang, game, amplop, sela surat, penutup) dan memakai placeholder
 elegan jika aset belum tersedia. Halaman panjang selalu dapat digulir; tidak
 ada pengunci scroll atau transisi yang membuat layar kosong.
@@ -104,8 +107,8 @@ Buka `http://localhost:3000`.
 - **Foto**: ganti file di `public/photos/` lalu atur `photos.gate`,
   `photos.game`, `photos.envelope`, `photos.letter`, `photos.letterGallery`,
   dan `photos.final` di `lib/config.js`.
-- **Musik**: letakkan file resmi di `public/audio/shape-of-my-heart.mp3`
-  atau isi `NEXT_PUBLIC_MUSIC_URL`.
+- **Musik**: ganti `public/audio/shape-of-my-heart.mp3` dengan file resmi,
+  atau isi `NEXT_PUBLIC_MUSIC_URL` dengan URL audio HTTPS.
 - **Password**: buat hash baru dengan `node scripts/hash-password.mjs <password>`.
 
 ## Keamanan autentikasi
