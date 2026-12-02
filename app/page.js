@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import PasswordGate from "@/components/PasswordGate";
 import StarGame from "@/components/StarGame";
@@ -31,46 +31,13 @@ function StageContent({ stage, onUnlocked, onGameComplete, onEnvelopeOpen, onLet
 export default function Home() {
   const reduced = usePrefersReducedMotion();
   const [stage, setStage] = useState(STAGES.gate);
-  const [checkingSession, setCheckingSession] = useState(true);
   const [musicSignal, setMusicSignal] = useState(0);
 
   useDocumentScroll(stage);
 
-  useEffect(() => {
-    let cancelled = false;
-    let finished = false;
-
-    // Jika API sesi lambat/bermasalah, gerbang password tetap muncul.
-    const fallback = setTimeout(() => {
-      if (!finished && !cancelled) {
-        finished = true;
-        setCheckingSession(false);
-      }
-    }, 3500);
-
-    async function checkSession() {
-      try {
-        const response = await fetch("/api/session", { cache: "no-store" });
-        const data = await response.json();
-        if (!cancelled && data.unlocked) {
-          setStage(STAGES.game);
-        }
-      } catch {
-        // Biarkan pengguna masuk lewat password.
-      } finally {
-        if (!cancelled) {
-          finished = true;
-          setCheckingSession(false);
-        }
-      }
-    }
-
-    checkSession();
-    return () => {
-      cancelled = true;
-      clearTimeout(fallback);
-    };
-  }, []);
+  // Halaman password sengaja selalu menjadi gerbang pertama setiap kali
+  // website dibuka atau di-refresh. Session tidak lagi melompat langsung
+  // ke mini game supaya Adee selalu melihat halaman pembuka dulu.
 
   // Begitu password benar dan tombol "Buka" ditekan, musik mulai dari
   // gestur pengguna tersebut (paling andal untuk autoplay di HP).
@@ -89,23 +56,6 @@ export default function Home() {
   }, []);
 
   const goTo = useCallback((next) => () => setStage(next), []);
-
-  if (checkingSession) {
-    return (
-      <main className="flex min-h-[100dvh] items-center justify-center sky-glow">
-        <motion.div
-          className="h-2.5 w-2.5 rounded-full bg-champagne"
-          animate={
-            reduced
-              ? { opacity: 0.8 }
-              : { opacity: [0.25, 1, 0.25], scale: [0.85, 1.15, 0.85] }
-          }
-          transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-          aria-label="Memuat"
-        />
-      </main>
-    );
-  }
 
   return (
     <ErrorBoundary>
