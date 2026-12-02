@@ -1,1 +1,144 @@
-# love-letter
+# For Adee Luna
+
+Website surat digital personal dari **kakaa daffa** untuk **Adee Luna**.
+
+> A little place, made just for you.
+
+Dibangun dengan Next.js (App Router), JavaScript, Tailwind CSS, Framer Motion,
+dan Lucide Icons. Seluruh antarmuka berbahasa Indonesia. Tidak memakai layanan
+atau API berbayar.
+
+## Isi website
+
+1. **Private Access** — gerbang password dengan verifikasi server-side,
+   session cookie HttpOnly/Secure/SameSite, dan pembatasan percobaan.
+2. **Find the Missing Star** — mini game konstelasi satu level yang ringan dan
+   nyaman dimainkan lewat sentuhan.
+3. **The Letter** — animasi amplop terbuka, surat ivory dengan efek typing
+   halus dan tombol untuk langsung menampilkan seluruh teks.
+4. **Final Screen** — penutup minimalis dan tombol kembali ke awal.
+
+Musik bersifat opsional dan tidak pernah autoplay. Foto memakai placeholder
+elegan jika aset belum tersedia.
+
+## Struktur folder
+
+```txt
+app/
+  api/unlock/route.js     Verifikasi password + membuat session cookie
+  api/session/route.js    Cek sesi & menghapus sesi
+  globals.css             Design tokens, tipografi, amplop, surat, bintang
+  layout.js               Font lokal + metadata
+  page.js                 Orkestrasi tahapan website
+components/
+  PasswordGate.js
+  StarGame.js
+  Envelope.js
+  Letter.js
+  PhotoGallery.js
+  MusicPlayer.js
+  FinalScreen.js
+  Starfield.js
+  ui.js
+hooks/
+  usePrefersReducedMotion.js
+lib/
+  auth.js                 Hash scrypt, HMAC session, rate limit
+  config.js               Nama, tanggal, musik, dan daftar foto
+  letter.js               Data surat (dipisah dari tampilan)
+scripts/
+  hash-password.mjs       Membuat hash password untuk env
+public/
+  photos/                 Foto pribadi
+  audio/                  File musik resmi (opsional)
+```
+
+## Menjalankan secara lokal
+
+Prasyarat: Node.js 20+ dan npm.
+
+```bash
+npm install
+cp .env.example .env.local
+node scripts/hash-password.mjs 0509
+```
+
+Salin hasil hash ke `ACCESS_PASSWORD_HASH` di `.env.local`, lalu isi
+`SESSION_SECRET` dengan nilai acak, contoh:
+
+```bash
+openssl rand -base64 32
+```
+
+Jalankan:
+
+```bash
+npm run dev
+```
+
+Buka `http://localhost:3000`.
+
+## Environment variable
+
+| Nama | Wajib | Keterangan |
+| --- | --- | --- |
+| `ACCESS_PASSWORD_HASH` | Disarankan | Hash scrypt dari password akses. |
+| `ACCESS_PASSWORD` | Alternatif | Password polos yang hanya dibaca server. |
+| `SESSION_SECRET` | Ya (production) | Kunci HMAC untuk menandatangani session. |
+| `NEXT_PUBLIC_MUSIC_URL` | Tidak | URL audio resmi bila tidak memakai file lokal. |
+
+`ACCESS_PASSWORD_HASH` diprioritaskan. Jangan pernah commit file `.env`.
+
+## Mengganti isi dan aset
+
+- **Teks surat**: `lib/letter.js`. Pertahankan gaya bahasa asli.
+- **Nama, tagline, tanggal, daftar foto**: `lib/config.js`.
+- **Foto**: ganti file di `public/photos/` atau ubah path dan caption di
+  `lib/config.js`.
+- **Musik**: letakkan file resmi di `public/audio/shape-of-my-heart.mp3`
+  atau isi `NEXT_PUBLIC_MUSIC_URL`.
+- **Password**: buat hash baru dengan `node scripts/hash-password.mjs <password>`.
+
+## Keamanan autentikasi
+
+- Password tidak disimpan di kode frontend dan tidak ditaruh di localStorage.
+- Verifikasi dilakukan di API server-side memakai `crypto.scrypt` dan
+  perbandingan timing-safe.
+- Session berupa token bertanda tangan HMAC-SHA256 dengan masa berlaku 12 jam.
+- Cookie memakai `HttpOnly`, `Secure` di production, dan `SameSite=Lax`.
+- Maksimal 5 percobaan gagal per 15 menit per IP, lalu diblokir sementara.
+- Respons API tidak pernah membocorkan password atau hash.
+
+Catatan: rate limit berbasis memori bersifat best-effort di environment
+serverless. Untuk kebutuhan lebih ketat, gunakan penyimpan bersama.
+
+## Deployment ke Vercel
+
+1. Push repository ke GitHub.
+2. Di Vercel, pilih **Add New Project** lalu impor repository ini.
+3. Framework preset: **Next.js** (terdeteksi otomatis).
+4. Tambahkan environment variable:
+   - `ACCESS_PASSWORD_HASH`
+   - `SESSION_SECRET`
+   - `NEXT_PUBLIC_MUSIC_URL` (opsional)
+5. Deploy. Setelah itu buka domain Vercel dan uji seluruh alur.
+
+`vercel.json` sudah disiapkan dengan region Singapura (`sin1`), header
+keamanan, dan cache foto.
+
+## Pengujian yang sudah dilakukan
+
+- `npm run build` sukses tanpa error.
+- `npm run lint` bersih.
+- API password salah mengembalikan 401 + pesan yang ditentukan.
+- API password benar mengembalikan 200 + cookie HttpOnly/Secure/SameSite.
+- API session menolak token kosong/tidak valid dan menerima token sah.
+- Rate limit memicu 429 setelah 5 percobaan gagal.
+- Uji komponen (jsdom): gerbang password, mini game, amplop, typing surat,
+  seluruh isi surat, galeri foto, final screen, kontrol musik, dan mode
+  `prefers-reduced-motion`.
+
+Catatan pengujian: Chromium/Playwright tidak dapat diunduh di sandbox ini,
+sehingga pengujian interaksi dilakukan melalui jsdom terhadap komponen React
+produksi, bukan screenshot browser. Untuk pemeriksaan visual menyeluruh,
+buka website di smartphone setelah deployment.
