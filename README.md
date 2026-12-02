@@ -127,8 +127,8 @@ serverless. Untuk kebutuhan lebih ketat, gunakan penyimpan bersama.
    - `NEXT_PUBLIC_MUSIC_URL` (opsional)
 5. Deploy. Setelah itu buka domain Vercel dan uji seluruh alur.
 
-`vercel.json` sudah disiapkan dengan region Singapura (`sin1`), header
-keamanan, dan cache foto.
+`vercel.json` dan `next.config.mjs` sudah disiapkan dengan region Singapura
+(`sin1`), header keamanan, dan cache foto.
 
 ## Pengujian yang sudah dilakukan
 
