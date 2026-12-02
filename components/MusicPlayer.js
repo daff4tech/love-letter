@@ -6,6 +6,49 @@ import { Music2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { siteConfig } from "@/lib/config";
 
 const START_SECONDS = siteConfig.musicStartSeconds ?? 0;
+const TARGET_VOLUME = Math.min(1, Math.max(0, siteConfig.musicVolume ?? 1));
+const FADE_IN_SECONDS = Math.max(0, siteConfig.musicFadeInSeconds ?? 0);
+const FADE_OUT_SECONDS = Math.max(0, siteConfig.musicFadeOutSeconds ?? 0);
+
+// Transisi volume memakai requestAnimationFrame agar tetap halus (~60fps).
+function fadeVolume(audio, target, durationSeconds, tokenRef) {
+  const token = Symbol("fade");
+  tokenRef.current = token;
+
+  if (!audio) return Promise.resolve(false);
+  const to = Math.min(1, Math.max(0, target));
+  const duration = Math.max(0, durationSeconds) * 1000;
+  const from = Number.isFinite(audio.volume) ? audio.volume : to;
+  const startAt = performance.now();
+
+  const apply = (value) => {
+    audio.volume = Math.min(1, Math.max(0, value));
+  };
+
+  if (duration <= 0 || Math.abs(from - to) < 0.001) {
+    apply(to);
+    return Promise.resolve(true);
+  }
+
+  return new Promise((resolve) => {
+    const tick = (now) => {
+      if (tokenRef.current !== token) {
+        resolve(false);
+        return;
+      }
+      const progress = Math.min(1, (now - startAt) / duration);
+      // easeOut: cepat terlihat di awal, lalu lembut mendekati target.
+      const eased = 1 - Math.pow(1 - progress, 2);
+      apply(from + (to - from) * eased);
+      if (progress < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        resolve(true);
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+}
 
 function seekToStart(audio) {
   if (!audio || START_SECONDS <= 0) return true;
@@ -34,6 +77,8 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
   const audioRef = useRef(null);
   const wantsToPlayRef = useRef(true);
   const hasSeekedRef = useRef(false);
+  const fadeTokenRef = useRef(null);
+  const resumeFadeRef = useRef(false);
   const [available, setAvailable] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -49,10 +94,17 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
       if (!hasSeekedRef.current && seekToStart(audio)) {
         hasSeekedRef.current = true;
       }
+      // Pertama kali mulai dari volume 0 agar tidak mendadak kencang.
+      const fadeFromStart = !resumeFadeRef.current;
+      if (fadeFromStart) applyVolume(audio, 0);
       await audio.play();
+      resumeFadeRef.current = true;
       setMuted(false);
       setPlaying(true);
       setWaitingGesture(false);
+      if (fadeFromStart) {
+        fadeVolume(audio, TARGET_VOLUME, FADE_IN_SECONDS, fadeTokenRef);
+      }
     } catch {
       // Autoplay bersuara diblokir: tunggu sentuhan pertama pengguna.
       setPlaying(false);
@@ -116,6 +168,10 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
     return () => clearTimeout(timer);
   }, [active, playSignal, startPlayback]);
 
+  function applyVolume(audio, value) {
+    audio.volume = Math.min(1, Math.max(0, value));
+  }
+
   // Sentuhan atau keyboard pertama membuka kunci autoplay di HP.
   useEffect(() => {
     if (!active || !waitingGesture) return;
@@ -141,14 +197,25 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
 
     if (playing) {
       wantsToPlayRef.current = false;
-      audio.pause();
       setPlaying(false);
       setWaitingGesture(false);
+      const pause = () => {
+        if (!wantsToPlayRef.current) audio.pause();
+      };
+      fadeVolume(audio, 0, FADE_OUT_SECONDS, fadeTokenRef).then((finished) => {
+        if (finished) pause();
+      });
       return;
     }
 
     wantsToPlayRef.current = true;
+    applyVolume(audio, 0);
     await startPlayback();
+    if (FADE_IN_SECONDS > 0) {
+      fadeVolume(audio, TARGET_VOLUME, FADE_IN_SECONDS, fadeTokenRef);
+    } else {
+      applyVolume(audio, TARGET_VOLUME);
+    }
   }
 
   function toggleMute() {
