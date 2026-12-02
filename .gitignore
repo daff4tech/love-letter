@@ -44,4 +44,4 @@ next-env.d.ts
 !.env.example
 
 # unduhan sementara dari Google Drive
-/google_drive/
+google_drive/
