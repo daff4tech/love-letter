@@ -14,9 +14,10 @@ Repository: https://github.com/daff4tech/love-letter
 
 ## Isi website
 
-1. **Private Access** — gerbang password dengan verifikasi server-side,
-   session cookie HttpOnly/Secure/SameSite, pembatasan percobaan, dan satu
-   foto kenangan di bawahnya.
+1. **Private Access** — selalu menjadi halaman pertama setiap kali website
+   dibuka/di-refresh. Verifikasi password dilakukan server-side dengan session
+   cookie HttpOnly/Secure/SameSite dan pembatasan percobaan. Ada satu foto
+   kenangan di bawahnya.
 2. **Find the Missing Star** — mini game konstelasi satu level yang ringan dan
    nyaman dimainkan lewat sentuhan; foto muncul setelah bintang ditemukan.
 3. **The Letter** — animasi amplop terbuka (dengan foto), surat ivory dengan
