@@ -5,12 +5,35 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Music2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { siteConfig } from "@/lib/config";
 
+const START_SECONDS = siteConfig.musicStartSeconds ?? 0;
+
+function seekToStart(audio) {
+  if (!audio || START_SECONDS <= 0) return true;
+  try {
+    // duration masih NaN sebelum metadata tersedia: jangan kunci status seek,
+    // supaya loadedmetadata bisa mengulang seek dengan benar.
+    if (Number.isNaN(audio.duration)) return false;
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      if (START_SECONDS >= audio.duration) return true;
+    }
+    if (Math.abs(audio.currentTime - START_SECONDS) > 0.35) {
+      audio.currentTime = START_SECONDS;
+      return true;
+    }
+    return true;
+  } catch {
+    // Metadata belum siap. Akan dicoba lagi saat loadedmetadata.
+    return false;
+  }
+}
+
 // Player mencoba autoplay sejak halaman dibuka. Browser HP umumnya baru
 // mengizinkan suara setelah interaksi pertama, jadi player juga mendengarkan
 // sentuhan/keyboard pertama lalu langsung memulai musik tanpa tombol play.
 export default function MusicPlayer({ active, playSignal = 0 }) {
   const audioRef = useRef(null);
   const wantsToPlayRef = useRef(true);
+  const hasSeekedRef = useRef(false);
   const [available, setAvailable] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -23,6 +46,9 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
 
     try {
       audio.muted = false;
+      if (!hasSeekedRef.current && seekToStart(audio)) {
+        hasSeekedRef.current = true;
+      }
       await audio.play();
       setMuted(false);
       setPlaying(true);
@@ -39,7 +65,15 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    const handleCanPlay = () => setAvailable(true);
+    const handleCanPlay = () => {
+      if (seekToStart(audio)) hasSeekedRef.current = true;
+      setAvailable(true);
+    };
+    const handleLoadedMetadata = () => {
+      if (!hasSeekedRef.current && seekToStart(audio)) {
+        hasSeekedRef.current = true;
+      }
+    };
     const handleError = () => setAvailable(false);
     const handleEnded = () => setPlaying(false);
     const handlePause = () => setPlaying(false);
@@ -53,6 +87,7 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
 
     audio.addEventListener("canplaythrough", handleCanPlay);
     audio.addEventListener("loadeddata", handleCanPlay);
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
     audio.addEventListener("error", handleError);
     audio.addEventListener("ended", handleEnded);
     audio.addEventListener("pause", handlePause);
@@ -63,6 +98,7 @@ export default function MusicPlayer({ active, playSignal = 0 }) {
     return () => {
       audio.removeEventListener("canplaythrough", handleCanPlay);
       audio.removeEventListener("loadeddata", handleCanPlay);
+      audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
       audio.removeEventListener("error", handleError);
       audio.removeEventListener("ended", handleEnded);
       audio.removeEventListener("pause", handlePause);
