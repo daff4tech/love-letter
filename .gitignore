@@ -1,0 +1,34 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+frontend/dist/
+.vite/
+
+# Data & model (jangan pernah commit)
+data/
+*.gguf
+*.onnx
+*.bin
+*.safetensors
+*.mp4
+*.wav
+*.mp3
+*.srt
+*.ass
+
+# Rahasia
+.env
+.env.*
+!.env.example
+data/.master_key
+
+# OS/editor
+.DS_Store
+*.log
