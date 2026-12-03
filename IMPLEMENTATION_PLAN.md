@@ -1,401 +1,371 @@
 # D4-AI Studio — Rencana Implementasi
 
 **Tanggal:** 3 Desember 2026
-**Landasan:** `RISET-ALTERNATIF-VIBLO-AI.md` (riset 20 kemampuan, 6 kelas, analisis kandidat, biaya, 3 opsi arsitektur)
-**Status dokumen:** keputusan teknologi + arsitektur + tahapan; followed by implementasi langsung.
+**Status:** Fase 1 selesai (analisis & pemilihan teknologi) → lanjut ke Fase 2
+**Landasan riset:** [`RISET-ALTERNATIF-VIBLO-AI.md`](RISET-ALTERNATIF-VIBLO-AI.md)
 
 ---
 
-## 1. Ringkasan
+## 1. Ringkasan Produk
 
-D4-AI Studio adalah workspace produksi animasi & video berbasis AI yang berjalan lokal. Pengguna memasukkan ide singkat; sistem menjalankan 10 agent nyata secara berurutan (riset → naskah → storyboard → karakter → gambar → animasi → suara → audio → edit → QC) dan menghasilkan video akhir (MP4) lengkap dengan narasi, SFX, musik latar, dan subtitle.
+D4-AI Studio adalah workspace produksi animasi & video berbasis AI yang berjalan lokal. Pengguna memasukkan ide/tema singkat; sistem menjalankan 10 agent secara bertahap (riset → naskah → storyboard → karakter → gambar → animasi → suara → audio → edit → QC) dan menghasilkan video akhir. Setiap tahap dapat diedit, di-regenerate per scene, dan dilanjutkan tanpa mengulang seluruh proses.
 
 Prinsip yang dipegang:
 
-1. **Agent benar-benar bekerja** — setiap agent memanggil layanan nyata (LLM, TTS, STT, image/video generator, DSP audio, FFmpeg) dan menyimpan artefak nyata. Tidak ada tombol palsu, tidak ada dummy data yang menyamarkan fitur yang belum ada.
-2. **Transparan soal keterbatasan** — fitur yang butuh GPU, API key, atau berbayar ditandai jelas. Adapter yang belum bisa diuji ditulis tetapi diberi status "belum teruji".
-3. **Tidak memaksa mengulang seluruh proses** — semua tahap punya versi; scene bisa diedit/di-regenerate satu per satu.
-4. **Sederhana dulu** — stack yang lebih ringan dipilih bila setara hasilnya (SQLite, antrean in-process, tanpa Redis/Celery).
+1. **Nyata atau ditandai.** Tidak ada tombol palsu, tidak ada data dummy yang menyamarkan fitur belum jadi, tidak ada simulasi yang berpura-pura menjadi AI. Fitur yang tidak bisa dijalankan (karena hardware/API) memiliki adapter dan berstatus *belum tersedia / belum teruji*.
+2. **Transparan.** Setiap aset menampilkan sumbernya: model AI tertentu, atau *prosedural (bukan AI)*. Kebutuhan GPU, API key, dan biaya ditampilkan.
+3. **Lokal dulu.** Semua tahap bisa berjalan tanpa API key menggunakan model lokal; layanan cloud gratis adalah opsi.
+4. **Sederhana bila cukup.** Tidak memaksakan stack yang disarankan bila alternatifnya lebih ringan.
 
 ---
 
-## 2. Keputusan teknologi
+## 2. Keputusan Teknologi
 
-| Lapisan | Pilihan | Alasan | Alternatif yang ditolak |
-|---|---|---|---|
-| Backend | Python 3.11 + FastAPI + Pydantic v2 | Ekosistem AI/audio/video paling lengkap; satu bahasa untuk orkestrasi | Node.js (adapter AI lebih sedikit), Django (berat) |
-| Database | SQLite + SQLAlchemy 2 | Tanpa server, file tunggal, cukup untuk satu pengguna lokal | PostgreSQL (butuh servis), JSON file (tanpa transaksi) |
-| Antrean pekerjaan | Worker asyncio in-process + tabel `jobs` di SQLite | Tidak perlu Redis/Celery; status persisten; mudah di-debug | Celery+Redis (2 proses tambahan), RQ |
-| Progres real-time | Server-Sent Events (SSE) | Satu arah (cukup untuk progres), otomatis reconnect, tanpa pustaka tambahan | WebSocket (dua arah tidak perlu), polling |
-| Orkestrasi agent | Workflow engine sendiri (DAG tahap) | Kendali penuh atas versi, resume, dan antrean; LangGraph menambah dependensi tanpa fitur yang dipakai | LangGraph, n8n, Activepieces |
-| Frontend | React 18 + TypeScript + Vite + Tailwind CSS + Zustand | SPA cepat, build statis bisa disajikan backend; tanpa SSR | Next.js (SSR tidak diperlukan), Vue |
-| Node-based workflow | `@xyflow/react` | Graf tahap interaktif yang ringan | React Flow lama, custom canvas |
-| Ikon | `lucide-react` | Konsisten, ringan | — |
-| Video | FFmpeg (biner statis dari `imageio-ffmpeg`, atau FFmpeg sistem) | Satu alat untuk animasi kamera, transisi, mixing, subtitle, encode | Remotion (lisensi membatasi perusahaan >3 karyawan), MoviePy (lambat, abstraksi tipis) |
-| LLM lokal | `llama.cpp` (server OpenAI-compatible) + model GGUF | CPU-only, quantization matang, ganti model = ganti file | Ollama (host terblokir di sandbox), transformers (berat) |
-| TTS lokal | Supertonic 3 via `sherpa-onnx` (ONNX, CPU) | 31 bahasa termasuk Indonesia, RTF ±0,26 di 2 vCPU, lisensi model OpenRAIL-M | Kokoro (tanpa Indonesia), Piper `id_ID` (lisensi dataset tidak jelas), MMS-TTS `ind` (CC-BY-NC) |
-| STT lokal | Whisper small (CTranslate2 int8) via `faster-whisper` | Timestamp per kata untuk subtitle; dipakai juga QC intelligibility | whisper.cpp (model tidak terjangkau di sandbox) |
-| Image generation | Adapter: ComfyUI (lokal), Pollinations, HF Inference, fal.ai + renderer prosedural (non-AI) | ComfyUI GPL-3.0 adalah standar de facto; sisanya free tier | Stable Diffusion WebUI (AGPL, repo salah), API berbayar |
-| Video generation (I2V/T2V) | Adapter: ComfyUI + Wan 2.2 TI2V-5B / LTX-2 (lokal), fal.ai; fallback animasi kamera Ken Burns via FFmpeg | Wan 2.2 Apache-2.0; 24 GB VRAM → hanya di mesin pengguna | HunyuanVideo 1.5 (pembatasan wilayah), MiniMax H3 (pembatasan wilayah) |
-| Musik | Synth prosedural (numpy) + adapter ACE-Step via ComfyUI | ACE-Step Apache-2.0 tetapi butuh 8 GB VRAM | MusicGen (CC-BY-NC) |
-| SFX | Synth prosedural (numpy DSP) + adapter model (MMAudio/HunyuanVideo-Foley via ComfyUI) | Tidak ada model SFX yang bisa dijalankan di CPU dengan lisensi komersial | AudioGen (CC-BY-NC) |
-| Upscaling | Adapter Real-ESRGAN/SeedVR2 (lokal) + Lanczos via FFmpeg (non-AI) | SeedVR2 Apache-2.0 | — |
-| Lip sync | Adapter MuseTalk (MIT) / LatentSync (Apache-2.0) via layanan lokal | Belum tersedia tanpa GPU | Wav2Lip (non-komersial) |
-| Penyimpanan | Filesystem lokal (`data/`) | Sederhana, tanpa biaya | Object storage (R2/B2) — opsional kemudian |
-| Rahasia (API key) | Fernet (AES-128-CBC + HMAC) dengan master key lokal | Key tidak pernah dikirim ke frontend; tersimpan terenkripsi | Plaintext (tidak aman), vault eksternal (berat) |
-| Autentikasi | Opsional: satu akun lokal + JWT (PyJWT) | "Autentikasi lokal bila perlu" — default tanpa login | OAuth (berlebihan) |
-| Pengujian | pytest (unit + integration), Vitest + `tsc` (frontend) | — | — |
+### 2.1 Stack utama
 
-### 2.1 Catatan lisensi yang memengaruhi pilihan
-
-- **Supertonic 3**: kode contoh MIT; **bobot model OpenRAIL-M** (boleh komersial dengan pembatasan penggunaan). Ini yang dipakai.
-- **Whisper**: MIT.
-- **Qwen3-0.6B**: Apache-2.0.
-- **llama.cpp**: MIT.
-- **sherpa-onnx**: Apache-2.0.
-- **ComfyUI**: GPL-3.0 — dipakai sebagai proses terpisah lewat HTTP; tidak digabung ke dalam kode.
-- **Wan 2.2 TI2V-5B**: Apache-2.0. **LTX-2**: gratis di bawah $10 juta ARR.
-- **Hindari untuk komersial** (tetap bisa dipasang, tetapi diberi label): FLUX.2 dev/klein 9B, F5-TTS, OmniVoice, MMS-TTS, Wav2Lip, MusicGen/AudioGen/MMAudio, HunyuanVideo 1.5, MiniMax H3.
-
----
-
-## 3. Lingkungan sandbox dan status pengujian
-
-Probe dilakukan 3 Desember 2026 di sandbox (Debian 12, 2 vCPU, ±3 GB RAM, 20 GB disk, tanpa GPU).
-
-### 3.1 Jaringan
-
-| Host | Status | Dampak |
+| Lapisan | Pilihan | Alasan |
 |---|---|---|
-| pypi.org, files.pythonhosted.org | 200 | Paket Python bisa dipasang |
-| registry.npmjs.org | 200 | Paket npm bisa dipasang |
-| api.github.com, github.com | 200 | Metadata repo & API bisa dibaca |
-| release-assets.githubusercontent.com, raw.githubusercontent.com, objects.githubusercontent.com | 000 | **Aset GitHub Release dan raw file tidak bisa diunduh** |
-| huggingface.co, hf-mirror.com | 000 | **Bobot model dari HF tidak bisa diunduh** |
-| image/text.pollinations.ai, generativelanguage.googleapis.com, api.groq.com, api.cloudflare.com, ollama.com | 000 | **API cloud tidak bisa diuji** |
+| Backend | Python 3.11 + FastAPI + Pydantic v2 | Satu proses, mudah dijalankan lokal, cocok untuk orkestrasi AI & media |
+| Database | SQLite (WAL) + SQLAlchemy 2 | Tanpa server; cukup untuk single-user; file tunggal mudah dicadangkan |
+| Antrean & orkestrasi | Engine sendiri berbasis `asyncio` + tabel tugas persisten | Menggantikan Redis/Celery & LangGraph: dependensi lebih sedikit, status tugas tersimpan di DB sehingga bisa *resume*; skala yang dibutuhkan (puluhan tugas per proyek) tidak memerlukan broker terpisah |
+| Frontend | React 18 + TypeScript + Vite | Build cepat, satu bahasa untuk logika UI, mudah disajikan sebagai file statis oleh backend |
+| State UI | Zustand + fetch wrapper | Ringan; tanpa boilerplate |
+| Graf workflow | `@xyflow/react` | Node-based workflow view |
+| Ikon | `lucide-react` | Konsisten, ringan |
+| Media | FFmpeg (binary dari `imageio-ffmpeg`) + PyAV | FFmpeg untuk render/mix; PyAV untuk probing. Tidak bergantung pada `apt` |
+| Lokal LLM | `llama.cpp` server (OpenAI-compatible) + GGUF | CPU-friendly, satu binary, API standar |
+| Lokal TTS | Kokoro-82M (ONNX) dan espeak-ng | Kokoro: kualitas neural di CPU; espeak-ng: 141 bahasa termasuk Indonesia, sangat ringan |
+| Lokal image/video | ComfyUI (opsional, eksternal) | Adapter HTTP ke ComfyUI milik pengguna; tidak dipaketkan |
+| Keamanan kunci API | Fernet (`cryptography`), kunci master lokal | Kunci API tidak pernah dikirim ke frontend, tidak pernah masuk log |
 
-### 3.2 Komponen yang sudah diuji nyata di sandbox
+### 2.2 Yang tidak dipakai dan alasannya
 
-| Komponen | Versi | Uji | Hasil |
+| Tidak dipakai | Alasan |
+|---|---|
+| PostgreSQL, Redis, Celery | Menambah proses & dependensi tanpa manfaat pada skala single-user lokal |
+| LangGraph | Engine tugas yang dibutuhkan sederhana (DAG + status + retry + resume); versi sendiri lebih mudah di-debug dan dipersistensi |
+| Next.js | Backend sudah Python; SSR tidak diperlukan; Vite + static build lebih ringan |
+| Docker (wajib) | Menambah beban instalasi; aplikasi harus bisa jalan dengan `venv` + `npm` |
+| Model video diffusion lokal (Wan/LTX/Hunyuan) | Butuh GPU 14–80 GB; dijalankan melalui ComfyUI pengguna bila ada, adapter ditandai *butuh GPU* |
+
+### 2.3 Batasan lingkungan pengembangan (sandbox) — terverifikasi 3 Des 2026
+
+Sandbox: Debian 12, 2 vCPU, ±3 GB RAM, tanpa GPU. Host yang terjangkau: `pypi.org`, `files.pythonhosted.org`, `registry.npmjs.org`, `github.com`, `api.github.com`. **Tidak terjangkau:** `huggingface.co`, `hf-mirror.com`, `raw.githubusercontent.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com`, `media.githubusercontent.com`, `image/text.pollinations.ai`, `generativelanguage.googleapis.com`, `api.groq.com`, `api.cloudflare.com`, `ollama.com`.
+
+Konsekuensi:
+
+- Bobot model dari Hugging Face dan aset GitHub Release **tidak bisa diunduh di sandbox**. Workaround yang terbukti: file yang tersimpan langsung di git (bukan LFS, ≤100 MB) dapat diambil lewat **Git blob API** (`api.github.com/repos/{owner}/{repo}/git/blobs/{sha}`).
+- API cloud gratis **tidak bisa diuji di sandbox** → adapter ditulis, berstatus *belum teruji*.
+- Model gambar/video AI **tidak bisa dijalankan di sandbox** (tanpa GPU, tanpa bobot) → adapter ditulis, berstatus *belum tersedia*.
+
+### 2.4 Matriks verifikasi komponen
+
+| Komponen | Sumber | Status di sandbox | Bukti |
 |---|---|---|---|
-| LLM lokal | llama.cpp build b11541 + Qwen3-0.6B Q4_K_M (397 MB) | `/v1/chat/completions`, JSON 3 scene | 172 token dalam ±7 dtk (±25 tok/dtk); JSON valid di dalam code fence → perlu ekstraksi JSON |
-| TTS lokal | sherpa-onnx 2.0.3 + Supertonic 3 (145 MB, 10 speaker, 44,1 kHz) | Sintesis bahasa Indonesia & Inggris | RTF 0,26–0,29; intelligibility diverifikasi dengan STT (transkripsi kembali cocok, 1 kata meleset: "seekor" → "seikor") |
-| STT lokal | faster-whisper 1.2.1 + Whisper small int8 (248 MB) | Transkripsi hasil TTS + timestamp kata | Bahasa terdeteksi benar (p=1,00); timestamp kata tersedia |
-| FFmpeg | 9.0.2 (biner statis `imageio-ffmpeg`) | Filter & encoder | Tersedia: zoompan, xfade, subtitles, ass, drawtext, loudnorm, sidechaincompress, silencedetect, blackdetect, ebur128, amix, adelay, acrossfade; encoder libx264, aac |
+| LLM lokal | `llama.cpp` build b11541 (resmi) + Qwen3-0.6B Q4_K_M GGUF | **Teruji** | Server jalan di `127.0.0.1:8081`; 172 token dalam ±7 dtk; JSON valid |
+| Runtime llama.cpp | Arsip `llama-b11541-bin-ubuntu-x64.tar.gz` | **Teruji** | SHA-256 cocok dengan digest release resmi (`36ca310b…`) |
+| FFmpeg | `imageio-ffmpeg` 9.0.2 | **Teruji** | libx264, aac, libass (`subtitles`/`ass`), `xfade`, `zoompan`, `loudnorm`, `sidechaincompress`, `silencedetect`, `blackdetect`, `ebur128` tersedia |
+| TTS Kokoro | `model_quantized.onnx` (onnx-community/Kokoro-82M-v1.0-ONNX) + 54 suara dari repo resmi `hexgrad/kokoro` | **Teruji** | 3 suara (af_heart, am_michael, bf_emma) menghasilkan audio 24 kHz; 95 fonem tanpa simbol terbuang |
+| TTS espeak-ng | `libespeak-ng.so` dari `espeakng-loader` | **Teruji** | 141 suara termasuk `id`; WAV 5,26 dtk, mean −19,8 dB |
+| VAD | Silero VAD ONNX (repo resmi `snakers4/silero-vad`) | **Teruji** | Diunduh lewat Git blob API |
+| PyAV | PyPI | **Teruji** | Probing durasi/sample rate |
+| Image generation AI | ComfyUI / Pollinations | **Belum teruji** | Tidak ada bobot & API tidak terjangkau dari sandbox |
+| Video generation AI | ComfyUI (Wan 2.2/LTX) | **Belum teruji** | Butuh GPU |
+| Piper (TTS Indonesia) | `piper-tts` + suara HF | **Belum teruji** | HF terblokir; lisensi dataset `id_ID` belum jelas |
+| Gemini / Groq / Cloudflare / Pollinations | API | **Belum teruji** | Host terblokir |
+| STT | Endpoint OpenAI-compatible (`/audio/transcriptions`) | **Belum teruji** | Tidak ada bobot STT yang terjangkau |
 
-### 3.3 Komponen yang belum bisa diuji di sandbox
-
-Image generation AI, video generation AI (I2V/T2V), musik AI, SFX AI, upscaling AI, lip sync, dan semua API cloud (Gemini, Groq, Cloudflare, Pollinations, HF Inference, fal.ai, ElevenLabs, Google TTS). Untuk semuanya: **adapter ditulis, status "belum teruji"**, dan UI menampilkan kebutuhan hardware/API key/biaya.
-
-### 3.4 Model yang dipasang di sandbox (di luar repo)
-
-Lokasi: `~/.d4-ai-studio/` (tidak di-commit; berkas besar).
-
-| Model | Sumber yang terjangkau | Verifikasi |
-|---|---|---|
-| Qwen3-0.6B-Q4_K_M.gguf | npm `tripilot-model-qwen` + `part-1..5` (potongan 80 MB) | SHA-256 tiap potongan dan hasil rakitan cocok dengan `provenance.json` |
-| llama.cpp b11541 (ubuntu-x64) | npm `tripilot-runtime` | SHA-256 cocok dengan aset resmi `ggml-org/llama.cpp` release b11541 |
-| Supertonic 3 (sherpa-onnx) | npm `@3sln/donki-lle-voice-multi{,-2,-3}` (potongan base64) | Ukuran tiap berkas cocok dengan manifes |
-| Whisper small CT2 int8 | npm `@skillninja/shortmovie-telop-model-p0..p3` | SHA-256 `model.bin` cocok dengan `model.sha256` |
-
-Di mesin pengguna, jalur utama adalah unduhan langsung dari GitHub Release/Hugging Face melalui `scripts/setup_models.py`. Jalur npm di atas dicatat sebagai fallback dan disimpan di `docs/MODEL_SOURCES.md`.
+> Catatan integritas: GGUF Qwen3 dan ONNX Kokoro q8 diambil dari mirror npm pihak ketiga karena HF terblokir. Hash GGUF diverifikasi terhadap `provenance.json` paket (`ac2d9771…`), dan hash arsip runtime llama.cpp diverifikasi terhadap release resmi. Hash model Kokoro q8 (`fbae9257…`) hanya cocok dengan dokumentasi paket mirror — **belum diverifikasi terhadap Hugging Face**. Kode mengutamakan sumber resmi (HF/GitHub Release) pada mesin pengguna dan menampilkan status verifikasi hash di UI.
 
 ---
 
-## 4. Arsitektur
+## 3. Arsitektur
 
 ```
-┌───────────────────────────────────────────────────────────────────────────┐
-│ Browser — React + Vite (SPA, dark UI)                                      │
-│  13 halaman · timeline editor · node workflow · activity monitor          │
-└───────────────┬───────────────────────────────────────────┬───────────────┘
-                │ REST (JSON)                               │ SSE (/api/events)
-┌───────────────▼───────────────────────────────────────────▼───────────────┐
-│ FastAPI                                                                     │
-│  api/        routers: projects, stages, scenes, agents, jobs, models,       │
-│              providers, media, auth, settings, system                       │
-│  services/                                                                 │
-│   workflow/  engine (DAG 13 tahap), queue worker, resource manager         │
-│   agents/    10 agent (Story Researcher … Quality Control)                  │
-│   llm/ tts/ stt/ image/ video/ audio/ upscale/ lipsync/  (adapter)          │
-│   render/    FFmpeg: animasi kamera, transisi, mixing, subtitle, encode     │
-│   qc/        pemeriksaan hasil (aturan + STT + FFmpeg)                      │
-│  core/       config, db, security (Fernet, JWT), events (SSE), storage     │
-└───────┬───────────────────────────────┬───────────────────────┬────────────┘
-        │                               │                       │
-   SQLite (data/d4ai.db)        Filesystem (data/projects/…)   Proses lokal
-   proyek, tahap, versi,        aset gambar/klip/audio/        llama-server,
-   scene, agent run, log,       subtitle, video final          ComfyUI (opsional)
-   job, provider, secret
+┌──────────────────────────────────────────────────────────────────────┐
+│ Frontend (React + TS + Vite)                                         │
+│  13 halaman · Timeline editor · Node graph · Activity monitor        │
+└───────────────┬──────────────────────────────────────┬───────────────┘
+                │ REST (/api/*)                        │ SSE (/api/events)
+┌───────────────▼──────────────────────────────────────▼───────────────┐
+│ FastAPI                                                              │
+│  Routers: projects · scenes · workflow · agents · models · providers │
+│           settings · media · system                                  │
+├──────────────────────────────────────────────────────────────────────┤
+│ Workflow Engine (asyncio)                                            │
+│  DAG tugas · antrean · retry · resume · invalidasi per scene · event │
+├──────────────────────────────────────────────────────────────────────┤
+│ 10 Agent (input → output terstruktur, status, log)                   │
+├──────────────────────────────────────────────────────────────────────┤
+│ Provider Registry — satu interface internal per kategori             │
+│  LLM · Image · Video · TTS · STT · Music · AudioFX · Upscale         │
+├──────────────────────────────────────────────────────────────────────┤
+│ Layanan: media store + versi · render FFmpeg · subtitle · QC         │
+│          model manager (unduh/verifikasi) · secret store             │
+├──────────────────────────────────────────────────────────────────────┤
+│ SQLite (proyek, scene, artefak, tugas, log, konfigurasi provider)    │
+└──────────────────────────────────────────────────────────────────────┘
+        │                     │                    │
+  llama.cpp server      Kokoro / espeak-ng      ComfyUI (opsional)
+  (subproses terkelola)  (ONNX / lib)            HTTP
 ```
 
-### 4.1 Aliran data satu tahap
+### 3.1 Aliran data satu proyek
 
-1. Workflow engine membuat `AgentRun` (status Pending) dan `Job` (Pending) untuk tahap yang siap.
-2. Worker mengambil job, acquiring resource (`local-llm`, `local-audio`, `local-gpu`, `api:<provider>`).
-3. Agent dijalankan: membaca input dari versi tahap sebelumnya, memanggil adapter, memvalidasi output dengan skema Pydantic.
-4. Output disimpan sebagai `StageVersion` baru (immutable) + aset di filesystem; `AgentRun` → Completed; event dikirim lewat SSE.
-5. Bila gagal: retry (maks 2×, backoff) lalu status Failed; tahap dependents tetap Pending; pengguna bisa mengulang dari tahap itu saja.
+```
+ide ──► concept ──► script ──► storyboard ──► characters
+                                            │
+                    ┌───────────────────────┴───────────────┐
+                    ▼ (paralel per scene)                    ▼
+                  image ──► animation                    voice ──► sfx/ambience
+                    └───────────────┬──────────────────────────┘
+                                    ▼
+                                  edit ──► QC ──► final video
+```
 
-### 4.2 Struktur repository
+- Tugas independen dijalankan paralel (gambar per scene, suara per scene, musik + SFX).
+- Setiap tugas menyimpan output ke tabel `artifacts` dengan nomor versi.
+- Mengubah satu scene hanya meng-invalidasi tugas hilir milik scene itu (gambar, animasi, suara, audio, edit, QC, final) — bukan seluruh proyek.
+
+### 3.2 Struktur repository
 
 ```
 love-letter/
 ├── IMPLEMENTATION_PLAN.md
 ├── RISET-ALTERNATIF-VIBLO-AI.md
 ├── README.md
-├── .gitignore
 ├── backend/
 │   ├── requirements.txt
 │   ├── app/
-│   │   ├── main.py                 # FastAPI app, router, static SPA
-│   │   ├── core/                   # config, db, security, events, storage, logging
-│   │   ├── models/                 # ORM: project, stage, scene, asset, agent, job, provider
-│   │   ├── schemas/                # Pydantic: tahap, scene, karakter, adapter IO
-│   │   ├── api/                    # routers
-│   │   ├── services/
-│   │   │   ├── registry.py         # katalog model + resolusi adapter
-│   │   │   ├── llm/ tts/ stt/ image/ video/ audio/ upscale/ lipsync/
-│   │   │   ├── render/             # FFmpeg
-│   │   │   ├── agents/             # 10 agent
-│   │   │   ├── qc/
-│   │   │   └── workflow/           # engine, queue, resources
-│   │   └── seed/                   # katalog model, provider, pengaturan default
+│   │   ├── main.py                 # app FastAPI, static frontend, lifespan
+│   │   ├── config.py               # D4AI_HOME, path, pengaturan
+│   │   ├── db.py                   # engine SQLite, sesi
+│   │   ├── orm.py                  # model SQLAlchemy
+│   │   ├── schemas.py              # skema Pydantic (API + output LLM)
+│   │   ├── security.py             # secret store (Fernet), masking
+│   │   ├── events.py               # bus event SSE
+│   │   ├── api/                    # router per domain
+│   │   ├── providers/              # adapter model (satu interface per kategori)
+│   │   ├── agents/                 # 10 agent
+│   │   ├── engine/                 # workflow engine, definisi tahap
+│   │   └── services/               # media, render, subtitle, QC, model manager, json_llm
 │   └── tests/                      # unit + integration
 ├── frontend/
-│   ├── package.json, vite.config.ts, tsconfig.json
+│   ├── package.json, vite.config.ts, tsconfig.json, index.html
 │   └── src/
-│       ├── api/ store/ components/ pages/ types/ lib/
-├── scripts/                        # setup_models.py, run_dev.sh, run_prod.sh
-└── docs/                           # MODEL_SOURCES.md, ARCHITECTURE.md, STATUS.md
+│       ├── pages/                  # 13 halaman
+│       ├── components/             # sidebar, timeline, node graph, monitor, preview
+│       ├── lib/                    # api client, store, hooks
+│       └── styles/
+├── scripts/                        # setup.sh, dev.sh, test.sh
+└── .gitignore
 ```
+
+Data runtime (DB, media, model) berada di `D4AI_HOME` (default `~/.d4-ai-studio`), **di luar Git**.
 
 ---
 
-## 5. Model data
+## 4. Model Data
 
-| Tabel | Isi |
+| Tabel | Isi utama |
 |---|---|
-| `projects` | id, nama, ide, deskripsi, mode (`free_cloud`/`local`/`hybrid`), status, pengaturan, created/updated |
-| `stages` | id, project_id, key (13 tahap), status, urutan, needs_approval |
-| `stage_versions` | id, stage_id, version_no, data (JSON), catatan, dibuat_oleh, created_at — **immutable** |
-| `scenes` | id, project_id, order_index, spec (JSON: naskah, shot, prompt, durasi, suara, SFX), status, revisi |
-| `characters` | id, project_id, spec (JSON), revisi |
-| `assets` | id, project_id, scene_id, kind (`image`/`clip`/`voice`/`sfx`/`music`/`subtitle`/`final`/`reference`), path, mime, meta, version_no, is_current, provider, model |
-| `agent_runs` | id, project_id, stage_key, agent_key, status, input, output, error, attempt, started/finished |
-| `agent_logs` | id, agent_run_id, project_id, level, pesan, created_at |
-| `jobs` | id, project_id, kind, payload, status (`Pending`/`Running`/`Completed`/`Failed`/`Waiting for User`), resource, attempts, error, result, progress |
-| `providers` | id, key, nama, kategori, base_url, enabled, is_default |
-| `provider_secrets` | provider_id, ciphertext, hint (4 karakter terakhir) |
-| `settings` | key, value (JSON) |
-| `users` | id, username, password_hash (bcrypt/PBKDF2), created_at — hanya bila autentikasi diaktifkan |
+| `projects` | nama, ide, genre, bahasa, rasio, durasi target, mode, pengaturan |
+| `scenes` | urutan, judul, narasi, dialog, deskripsi visual, kamera, suasana, durasi, transisi |
+| `characters` | nama, peran, deskripsi, ciri visual, artefak referensi, suara |
+| `artifacts` | jenis, versi, path, metadata, sumber (model/prosedural), prompt, parameter, pembuat |
+| `jobs` | satu eksekusi workflow per proyek |
+| `tasks` | kunci tugas, tahap, agent, scene, status, dependensi, percobaan, input, output, error |
+| `agent_logs` | agent, level, pesan, data |
+| `provider_configs` | provider, base URL, model default, kunci terenkripsi, status uji, catatan batas pakai |
+| `app_settings` | pengaturan global (mode, resolusi, fps, model default per kategori) |
 
-### 5.1 Kontrak scene
+**Status tugas:** `Pending`, `Running`, `Completed`, `Failed`, `Waiting for User`.
 
-```jsonc
-{
-  "id": "sc_01", "order": 1, "title": "…",
-  "narration": "…", "dialogue": [{"character": "Luna", "line": "…"}],
-  "visual": "…", "shot": {"composition": "…", "angle": "…", "movement": "…", "mood": "…", "lighting": "…"},
-  "duration_sec": 6.0,
-  "image_prompt": "…", "animation_prompt": "…",
-  "voice": {"narrator": {"speaker": 0, "speed": 1.0}, "characters": {"Luna": {"speaker": 3, "speed": 1.05}}},
-  "sfx": [{"cue": "rain", "at": 0.0, "gain": 0.6}],
-  "subtitle": "…"
-}
-```
+**Versi artefak:** setiap regenerasi menambah versi baru dan menjadikannya *current*; versi lama tetap dapat dipulihkan.
 
 ---
 
-## 6. Alur 13 langkah dan 10 agent
+## 5. Agent
 
-| # | Tahap | Agent | Input | Output (tersimpan) | Layanan yang dipanggil |
-|---|---|---|---|---|---|
-| 1 | Buat proyek | — | nama, ide, mode | `projects` | — |
-| 2 | Ide | — (input pengguna) | ide singkat | `stages.idea` | — |
-| 3 | Riset | **Story Researcher** | ide, genre, audiens | konsep, logline, daya tarik, tone, referensi | LLM |
-| 4 | Naskah | **Script Writer** | konsep | cerita, judul, daftar scene (narasi + dialog) | LLM |
-| 5 | Storyboard | **Storyboard Director** | naskah | per scene: komposisi, sudut kamera, gerak, suasana, pencahayaan, durasi | LLM |
-| 6 | Karakter | **Character Designer** | naskah + storyboard | sheet karakter (ciri visual, warna, kostum), token konsistensi, gambar referensi | LLM + Image adapter |
-| 7 | Gambar | **Image Generator** | storyboard + token karakter | satu gambar per scene (aset berversi) | Image adapter |
-| 8 | Animasi | **Animation Director** | gambar + prompt gerak | klip per scene (I2V/T2V atau animasi kamera) | Video adapter / FFmpeg |
-| 9 | Suara | **Voice Director** | naskah + penugasan suara | berkas suara per baris (narator + dialog), durasi terukur | TTS adapter |
-| 10 | Audio | **Sound Designer** | storyboard + durasi suara | SFX, ambience, musik latar per scene, mix | Synth DSP / adapter musik |
-| 11 | Edit | **Video Editor** | klip + suara + SFX + musik + subtitle | video final MP4, berkas SRT/ASS | FFmpeg |
-| 12 | QC | **Quality Control** | semua keluaran | laporan QC per tahap & per scene, permintaan regenerasi | aturan + STT + FFmpeg |
-| 13 | Video final | — | hasil edit yang lolos QC | `assets.kind=final` | — |
+Setiap agent adalah kelas dengan `name`, `role`, `input schema`, `output schema`, `run()`, pencatatan log, dan status. Agent memanggil provider lewat registry; tidak ada agent yang langsung bergantung pada model tertentu.
 
-**Paralelisme:** dalam tahap 7, 8, 9, 10 pekerjaan per scene berjalan paralel (dibatasi resource manager). Tahap 9 dan 10 bisa berjalan bersamaan setelah tahap 8 selesai.
+| # | Agent | Input | Output |
+|---|---|---|---|
+| 1 | Story Researcher | ide, genre, bahasa | konsep: logline, genre, tone, audiens, tema, daya tarik, saran judul |
+| 2 | Script Writer | konsep, jumlah scene, durasi | judul, sinopsis, scene (narasi, dialog, setting, beat) |
+| 3 | Storyboard Director | script per scene | shot, sudut & gerak kamera, komposisi, aksi karakter, mood, pencahayaan, palet, prompt gambar, prompt video, durasi |
+| 4 | Character Designer | script | karakter (peran, deskripsi, ciri visual, palet, prompt referensi, saran suara) + gambar referensi |
+| 5 | Image Generator | storyboard scene, referensi karakter | gambar scene |
+| 6 | Animation Director | gambar, prompt video, durasi | klip video scene |
+| 7 | Voice Director | narasi & dialog, karakter | audio narasi/dialog per scene + penugasan suara |
+| 8 | Sound Designer | mood scene, aksi | SFX, ambience, musik latar |
+| 9 | Video Editor | klip, audio, subtitle, transisi | video final + berkas subtitle |
+| 10 | Quality Control | seluruh artefak | laporan QC: daftar masalah, tingkat keparahan, permintaan regenerasi per scene |
 
-**Status "Waiting for User":** dipakai ketika (a) pengguna mengaktifkan "review tiap tahap", (b) QC menemukan masalah yang butuh keputusan, (c) provider cloud terpilih tetapi API key belum ada.
+**Keandalan output LLM:** prompt meminta JSON kecil per panggilan (per scene, bukan satu dokumen besar); hasil di-parse (termasuk ekstraksi dari code fence), divalidasi Pydantic, dan diperbaiki hingga 2 kali dengan umpan balik error. Jika tetap gagal → tugas `Failed` dengan pesan jelas (tidak ada data palsu).
 
 ---
 
-## 7. Adapter model
+## 6. Provider & Model Manager
 
-Satu antarmuka internal per kategori; pipeline hanya bergantung pada antarmuka, bukan pada provider.
+### 6.1 Interface internal
 
 ```python
 class LLMProvider(Protocol):
-    key: str; name: str
-    def health(self) -> Health: ...
-    def generate(self, messages: list[Message], *, schema: type[BaseModel] | None,
-                 temperature: float, max_tokens: int) -> GenerationResult: ...
-
-class TTSProvider(Protocol):
-    def health(self) -> Health: ...
-    def voices(self) -> list[Voice]: ...
-    def synthesize(self, text: str, *, voice: str, speed: float, lang: str) -> Audio: ...
-
+    def chat_json(self, system: str, user: str, schema: type[BaseModel], **kw) -> BaseModel: ...
 class ImageProvider(Protocol):
-    def generate(self, prompt: str, *, references: list[Path], size: tuple[int,int], seed: int|None) -> ImageResult: ...
-
+    def generate(self, prompt: str, *, reference_images: list[Path], size: tuple[int,int], **kw) -> ImageResult: ...
 class VideoProvider(Protocol):
-    def animate(self, image: Path, prompt: str, *, duration: float, fps: int, size: tuple[int,int]) -> VideoResult: ...
-# STT, Music, SFX, Upscale, LipSync serupa
+    def animate(self, image: Path, prompt: str, duration: float, **kw) -> VideoResult: ...
+class TTSProvider(Protocol):
+    def voices(self) -> list[Voice]; def synthesize(self, text: str, voice: str, out: Path, **kw) -> AudioResult: ...
+class AudioProvider(Protocol):
+    def generate(self, kind: Literal["sfx","ambience","music"], description: str, duration: float, out: Path) -> AudioResult: ...
 ```
 
-`GenerationResult` menyertakan `raw_text`, `parsed` (bila schema), `usage`, `latency_ms`, `provider`, `model`.
+Mengganti model = mengganti entri default di registry; pipeline tidak berubah.
 
-### 7.1 Katalog adapter
+### 6.2 Katalog model
 
-| Kategori | Adapter | Mode | Status di sandbox |
-|---|---|---|---|
-| LLM | `llama_cpp` (server dikelola backend) | Lokal | **Teruji** (Qwen3-0.6B) |
-| LLM | `openai_compat` (Groq, OpenAI, Together, Ollama, endpoint OpenAI-compatible lain) | Cloud/Lokal | Belum teruji |
-| LLM | `gemini` | Cloud (free tier) | Belum teruji |
-| TTS | `supertonic` (sherpa-onnx) | Lokal | **Teruji** (id, en) |
-| TTS | `piper` | Lokal | Belum teruji (butuh unduhan HF) |
-| TTS | `kokoro` (sherpa-onnx) | Lokal | Belum teruji (tanpa bahasa Indonesia) |
-| TTS | `elevenlabs`, `google_tts` | Cloud | Belum teruji |
-| STT | `whisper` (faster-whisper) | Lokal | **Teruji** |
-| STT | `groq_whisper` | Cloud | Belum teruji |
-| Image | `comfyui` | Lokal | Belum teruji (butuh ComfyUI + model) |
-| Image | `pollinations` | Cloud (gratis) | Belum teruji |
-| Image | `hf_inference`, `fal` | Cloud | Belum teruji |
-| Image | `procedural` | Lokal, **bukan AI** | **Teruji** — kartu storyboard bergaya, berlabel |
-| Video | `comfyui_wan` (Wan 2.2 TI2V-5B), `comfyui_ltx` | Lokal (≥24 GB VRAM) | Belum teruji |
-| Video | `fal_video` | Cloud | Belum teruji |
-| Video | `kenburns` | Lokal, **bukan AI** | **Teruji** — gerak kamera dari gambar diam |
-| Music | `procedural_synth` | Lokal, **bukan AI** | **Teruji** |
-| Music | `comfyui_acestep` | Lokal (8 GB VRAM) | Belum teruji |
-| SFX | `procedural_sfx` (DSP) | Lokal, **bukan AI** | **Teruji** |
-| SFX | `comfyui_mmaudio` | Lokal | Belum teruji |
-| Upscale | `lanczos` (FFmpeg) | Lokal, **bukan AI** | **Teruji** |
-| Upscale | `comfyui_upscale` (SeedVR2/Real-ESRGAN) | Lokal | Belum teruji |
-| Lip sync | `musetalk` / `latentsync` | Lokal (GPU) | Belum teruji |
+| Kategori | Entri | Metode integrasi | Kebutuhan | Biaya | Status |
+|---|---|---|---|---|---|
+| LLM | Qwen3-0.6B Q4_K_M | llama.cpp server terkelola | CPU, ±1 GB RAM | Rp0 | Teruji |
+| LLM | OpenAI-compatible (Ollama, LM Studio, vLLM) | HTTP | Tergantung model | Rp0 | Belum teruji |
+| LLM | Groq | HTTP OpenAI-compatible | API key | Free tier (30 RPM/1.000 RPD per 3 Des 2026) | Belum teruji |
+| LLM | Gemini | HTTP OpenAI-compatible | API key | Free tier tanpa kartu (per 3 Des 2026) | Belum teruji |
+| LLM | Cloudflare Workers AI | HTTP OpenAI-compatible | API key + account ID | 10.000 neuron/hari (per 3 Des 2026) | Belum teruji |
+| LLM | Pollinations Text | HTTP OpenAI-compatible | Tanpa key | Gratis (per 3 Des 2026) | Belum teruji |
+| Image Generation | ComfyUI | HTTP (workflow JSON) | GPU sesuai model | Rp0 | Belum teruji |
+| Image Generation | Pollinations Image | HTTP | Tanpa key | 45 dtk/gambar (per 3 Des 2026) | Belum teruji |
+| Image Generation | Kartu Prosedural | Render PIL | CPU | Rp0 | Teruji — **bukan AI** |
+| Video Generation | ComfyUI I2V/T2V (Wan 2.2/LTX) | HTTP (workflow JSON) | GPU 14–32 GB | Rp0 | Belum teruji |
+| Video Generation | Gerak Prosedural | FFmpeg (zoom/pan) | CPU | Rp0 | Teruji — **bukan AI** |
+| TTS | Kokoro-82M q8 | ONNX Runtime | CPU, ±250 MB | Rp0 | Teruji (Inggris) |
+| TTS | espeak-ng | libespeak-ng | CPU | Rp0 | Teruji (141 bahasa, robotic) |
+| TTS | Piper | `piper-tts` + suara HF | CPU | Rp0 | Belum teruji |
+| TTS | OpenAI-compatible TTS | HTTP `/audio/speech` | Endpoint | Bervariasi | Belum teruji |
+| STT | OpenAI-compatible STT | HTTP `/audio/transcriptions` | Endpoint | Bervariasi | Belum teruji |
+| Music Generation | ComfyUI Audio | HTTP (workflow JSON) | GPU | Rp0 | Belum teruji |
+| Music Generation | Synth Prosedural | numpy | CPU | Rp0 | Teruji — **bukan AI** |
+| Audio Effects | Synth SFX Prosedural | numpy | CPU | Rp0 | Teruji — **bukan AI** |
+| Upscaling | ComfyUI Upscale | HTTP (workflow JSON) | GPU | Rp0 | Belum teruji |
+| Upscaling | FFmpeg Lanczos | FFmpeg | CPU | Rp0 | Teruji — **bukan AI** |
 
-### 7.2 Output terstruktur dari LLM kecil
+Setiap entri menampilkan: nama, provider, kategori, status ketersediaan, metode integrasi, kebutuhan hardware, biaya, status API, dokumentasi, lisensi, dan tanggal pengecekan.
 
-Model 0,6B tidak selalu menghasilkan JSON murni. Strategi: prompt skema ketat → ekstraksi JSON (code fence, objek pertama) → validasi Pydantic → bila gagal, kirim pesan perbaikan berisi daftar error (maks 3 percobaan) → bila tetap gagal, tahap berstatus Failed dengan pesan yang jelas. Model yang lebih besar (Qwen3-4B/8B, atau cloud) dapat dipilih di Model Library.
+### 6.3 Aturan kejujuran
 
----
-
-## 8. API Manager dan keamanan key
-
-- Key disimpan di `provider_secrets` sebagai ciphertext Fernet. Master key: env `D4AI_MASTER_KEY`, atau dibuat otomatis di `data/.master_key` (mode 0600).
-- API tidak pernah mengembalikan key; hanya `hint` (4 karakter terakhir) dan `configured: true/false`.
-- Log dan event tidak pernah memuat key (adapter membungkus header autentikasi; ada filter redaksi di logger).
-- Uji koneksi (`POST /api/providers/{key}/test`) memanggil endpoint ringan provider (mis. daftar model) dan mengembalikan status + latensi + pesan; tidak menyimpan apa pun.
-- Model default per kategori disimpan di `providers.is_default`; pipeline resolusi: default kategori → adapter yang enabled.
-- Batas penggunaan: nilai dokumentasi (mis. Gemini free tier, Groq 30 RPM/1.000 RPD, Cloudflare 10.000 neuron/hari) ditampilkan sebagai referensi bertanggal; bila respons provider memuat header rate-limit, angka aktual ditampilkan.
+- Hasil provider prosedural selalu diberi label **"Prosedural — bukan AI"** pada artefak dan di UI.
+- Jika model AI untuk sebuah tahap tidak tersedia, tugas berhenti dengan status `Waiting for User` dan pesan yang menyebutkan penyebab serta pilihan (konfigurasi model, atau lanjut dengan fallback prosedural). Sistem tidak diam-diam mengganti AI dengan prosedural.
+- Adapter yang belum diuji menampilkan lencana **"Belum teruji"**.
 
 ---
 
-## 9. Workflow engine
+## 7. Workflow Engine
 
-- **DAG 13 tahap** dengan dependensi eksplisit; engine memilih tahap yang siap (semua dependensi Completed).
-- **Status tugas:** `Pending`, `Running`, `Completed`, `Failed`, `Waiting for User`.
-- **Antrean:** tabel `jobs`; worker asyncio memproses sesuai prioritas; satu job berat lokal pada satu waktu.
-- **Resource manager:** semaphore per resource (`local-llm`, `local-audio`, `local-gpu`, `local-cpu`, `api:<provider>`) — mencegah OOM dan menghormati batas RPM.
-- **Retry:** per job `max_attempts` (default 3) dengan backoff; error terakhir disimpan.
-- **Resume:** `POST /api/projects/{id}/workflow/run` dengan `from_stage`; engine melewati tahap yang sudah Completed kecuali `force`.
-- **Versi:** setiap kali tahap selesai, `StageVersion` baru dibuat. `POST /api/stages/{id}/restore/{version}` memulihkan versi sebelumnya (versi lama tetap ada).
-- **Progres real-time:** event `job.updated`, `agent.updated`, `agent.log`, `stage.updated`, `asset.created` dikirim lewat SSE.
-- **Regenerasi scene:** `POST /api/projects/{id}/scenes/{scene_id}/regenerate` membuat job hanya untuk aset scene itu, lalu menjalankan ulang tahap Edit dan QC.
-
----
-
-## 10. Frontend dan UI/UX
-
-Dark interface, sidebar kiri, workspace luas, panel kanan untuk konfigurasi. Referensi: Linear (rapi, cepat), Runway (panel aset + preview), DaVinci Resolve (timeline), ComfyUI (node graph), Blender (properties).
-
-| Halaman | Isi |
-|---|---|
-| Dashboard | Proyek terakhir, status workflow, antrean job, aktivitas agent terakhir, kesehatan model |
-| My Projects | Daftar proyek (grid), buat baru, duplikat, hapus, lanjutkan |
-| Story Studio | Ide → Riset → Naskah (editor naskah per scene, tambah/hapus/urut scene) |
-| Character Studio | Sheet karakter, token konsistensi, gambar referensi |
-| Storyboard Studio | Kartu scene: komposisi, sudut kamera, gerak, suasana, durasi |
-| Image Studio | Grid gambar per scene, preview, prompt, model, regenerate, upload |
-| Animation Studio | Klip per scene, preview video, prompt gerak, durasi, model |
-| Audio Studio | Suara (narator/dialog per baris, pilih speaker, speed, preview), SFX, musik, level |
-| Video Editor | Timeline (track video/suara/SFX/musik/subtitle), preview, transisi, subtitle, render |
-| AI Agents | Node workflow 13 tahap + panel detail agent (input, output, status, log) |
-| Model Library | Katalog per kategori: provider, status, integrasi, hardware, biaya, dokumentasi |
-| API Manager | Provider, tambah/hapus key, uji koneksi, model default, batas penggunaan |
-| Settings | Mode operasi, direktori model, FFmpeg, autentikasi, penyimpanan, tentang |
+- **Tahap (13):** buat proyek → ide → riset → naskah → storyboard → karakter → gambar → animasi → suara → audio → edit → QC → video final.
+- **Antrean:** satu worker `asyncio` memproses tugas sesuai dependensi; tugas independen berjalan paralel dengan batas konkurensi per kategori (LLM 1, media 2).
+- **Retry:** tugas gagal dicoba ulang otomatis (maks 2) dengan backoff; setelah itu `Failed` dan workflow berhenti di titik itu (tugas lain yang tidak bergantung tetap berjalan).
+- **Resume:** semua status tersimpan di DB; memulai ulang melanjutkan dari tugas terakhir yang belum selesai.
+- **Invalidasi:** mengedit scene/artefak menandai tugas hilir scene tersebut sebagai `Pending` dan menghapus status current artefak terkait; versi lama tetap ada.
+- **Waiting for User:** digunakan saat (a) model yang dibutuhkan tidak tersedia, (b) QC meminta keputusan regenerasi.
+- **Progres real-time:** SSE `/api/events` (task/job/log/artifact) + polling sebagai cadangan.
+- **Resource:** menampilkan penggunaan CPU/RAM/disk dan status proses llama.cpp; tidak ada klaim pengelolaan GPU selain menampilkan kebutuhan.
 
 ---
 
-## 11. Video editor dan rendering
+## 8. Frontend
 
-- **Animasi kamera (fallback non-AI):** `zoompan` dengan parameter per scene (arah, kekuatan, kecepatan) dari Animation Director.
-- **Transisi:** `xfade` (fade, dissolve, wipe) antar scene.
-- **Subtitle:** dibuat dari naskah + timestamp; dibakar dengan `subtitles`/`ass`, atau disimpan sebagai SRT.
-- **Audio:** voice di tempatkan sesuai urutan (`adelay`), SFX/ambience, musik dengan ducking (`sidechaincompress`), normalisasi `loudnorm`.
-- **Encode:** H.264 (`libx264`, yuv420p) + AAC, 1280×720 (dapat diubah), 24 fps.
-- **Pemeriksaan hasil:** `ffprobe` tidak tersedia sebagai biner terpisah → durasi, codec, dan stream dibaca dari output `ffmpeg -i` (parser kecil di `render/probe.py`).
+Dark interface, sidebar kiri, workspace luas, panel konfigurasi kanan, activity monitor, progress indicator. Referensi desain: Linear (tipografi & kepadatan), Runway (panel media), DaVinci Resolve (timeline), Blender/ComfyUI (node graph), Notion (editor teks). Tidak memakai template dashboard generik.
 
----
-
-## 12. Mode operasi
-
-| Mode | Perilaku |
-|---|---|
-| **Local AI** | Semua tahap memakai model lokal (llama.cpp, Supertonic, Whisper) + prosedural. Tanpa API key. |
-| **Free Cloud** | Semua tahap memakai adapter cloud free tier; tahap yang butuh key yang belum ada → `Waiting for User`. |
-| **Hybrid** | Default per kategori: LLM cloud jika key tersedia, TTS lokal, gambar cloud, video lokal bila GPU tersedia. |
-
-Pemilihan mode mengubah resolusi adapter default; pilihan per tahap tetap bisa diubah pengguna.
-
----
-
-## 13. Tahapan implementasi dan kriteria uji
-
-| Fase | Hasil | Kriteria uji |
+| # | Halaman | Fungsi |
 |---|---|---|
-| 1 | Analisis & pemilihan teknologi | Dokumen ini + hasil probe (§3) |
-| 2 | Arsitektur & struktur repo | `GET /api/health` → 200; migrasi DB membuat semua tabel; `pytest` hijau |
-| 3 | Backend inti | CRUD proyek, tahap, scene, versi; penyimpanan aset; autentikasi opsional; `pytest` |
-| 4 | Frontend & workspace | 13 halaman ter-render, navigasi jalan, `tsc --noEmit` dan build sukses |
-| 5 | Adapter & API Manager | Uji unit adapter; uji nyata llama.cpp/Supertonic/Whisper; key terenkripsi (tidak bocor di response/log) |
-| 6 | Multi-agent | 10 agent dijalankan pada proyek uji dengan provider lokal; output tiap tahap valid sesuai skema |
-| 7 | Integrasi image/video/audio | Aset gambar, klip, suara, SFX, musik terbentuk untuk semua scene |
-| 8 | Video editor & rendering | MP4 final terbentuk dengan audio + subtitle; stream terverifikasi |
-| 9 | Workflow engine & monitoring | Menjalankan seluruh alur, retry, resume, regenerate satu scene, event SSE diterima |
-| 10 | Testing, dokumentasi, optimasi | Seluruh tes lulus; README instalasi; STATUS.md |
+| 1 | Dashboard | status sistem (LLM, FFmpeg, TTS, model gambar), proyek terbaru, aktivitas, sumber daya |
+| 2 | My Projects | buat/buka/duplikat/hapus, lanjutkan proyek belum selesai |
+| 3 | Story Studio | ide → konsep → naskah; edit narasi/dialog; versi; regenerate |
+| 4 | Character Studio | daftar karakter, ciri visual, gambar referensi, suara |
+| 5 | Storyboard Studio | kartu storyboard per scene, urutan scene, durasi |
+| 6 | Image Studio | gambar per scene, pilih model, ubah prompt, regenerate, versi, preview |
+| 7 | Animation Studio | klip per scene, pengaturan gerak/durasi, preview video |
+| 8 | Audio Studio | narasi/dialog, pilih suara, SFX/ambience/musik, level audio |
+| 9 | Video Editor | timeline multi-track, transisi, subtitle, render, preview hasil |
+| 10 | AI Agents | 10 agent: status, input, output, log; node graph workflow |
+| 11 | Model Library | katalog, filter kategori, status, unduh/verifikasi model lokal, set default |
+| 12 | API Manager | provider, tambah/hapus key, uji koneksi, status, model default, batas pakai |
+| 13 | Settings | mode (Free Cloud/Local/Hybrid), resolusi, fps, bahasa, penyimpanan, kunci master |
 
 ---
 
-## 14. Risiko dan mitigasi
+## 9. Tahapan Implementasi (10 fase)
+
+Setiap fase memiliki kriteria uji yang harus lulus sebelum lanjut.
+
+| Fase | Lingkup | Kriteria uji |
+|---|---|---|
+| 1 | Analisis riset & pilih teknologi | Dokumen ini; matriks verifikasi (§2.4) terisi dengan bukti nyata |
+| 2 | Arsitektur & struktur repository | Struktur direktori terbentuk; `scripts/setup.sh` dan `scripts/dev.sh` berjalan; `.gitignore` benar |
+| 3 | Backend, database, autentikasi lokal bila perlu | `pytest` untuk DB, secret store (enkripsi/masking), event bus; migrasi tabel; endpoint health |
+| 4 | Frontend & workspace | 13 halaman ter-render, navigasi berfungsi, terhubung ke API nyata; `tsc --noEmit` + `vite build` lulus |
+| 5 | Adapter model & API Manager | Uji unit tiap adapter dengan mock transport; uji nyata: LLM lokal, Kokoro, espeak; uji koneksi provider (HTTP nyata) |
+| 6 | Multi-agent | 10 agent menghasilkan output terstruktur tervalidasi pada proyek uji; log & status tercatat |
+| 7 | Integrasi image, video, audio | Rantai gambar → animasi → suara → audio berjalan pada proyek uji; label sumber benar |
+| 8 | Video editor & rendering | Render video final MP4 (H.264/AAC) dengan subtitle, transisi, mix audio; probing lulus |
+| 9 | Workflow engine & monitoring | Resume setelah interrupt; retry; invalidasi per scene; progres SSE tampil di UI |
+| 10 | Testing, debugging, dokumentasi, optimasi | Integration test pipeline penuh; docs instalasi/konfigurasi; `README` cara jalan |
+
+---
+
+## 10. Rencana Verifikasi End-to-End
+
+Proyek uji di sandbox: ide "kucing kecil yang tersesat di kota hujan", 3 scene, bahasa Indonesia.
+
+1. LLM lokal menghasilkan konsep, naskah, storyboard, karakter (JSON tervalidasi).
+2. Gambar: model AI tidak tersedia → tugas `Waiting for User` → pengguna memilih **Kartu Prosedural** secara eksplisit.
+3. Animasi: **Gerak Prosedural** (FFmpeg).
+4. Suara: espeak-ng `id` (atau Kokoro untuk bahasa Inggris).
+5. Audio: synth prosedural (ambience hujan, musik).
+6. Edit: render MP4 + SRT; QC memeriksa dan melaporkan.
+7. Uji regenerate: ubah satu scene → hanya tugas scene itu yang diulang.
+8. Uji resume: hentikan proses di tengah → jalankan lagi → lanjut dari tahap terakhir.
+
+---
+
+## 11. Risiko & Mitigasi
 
 | Risiko | Mitigasi |
 |---|---|
-| RAM 3 GB di sandbox | Model dimuat lazily, satu model berat pada satu waktu, dilepas saat idle |
-| LLM kecil menghasilkan JSON rusak | Validasi skema + loop perbaikan + pesan error yang jelas |
-| Tidak ada GPU → I2V tidak bisa diuji | Adapter tetap ditulis; fallback Ken Burns berlabel; STATUS.md mencatat |
-| API cloud tidak terjangkau dari sandbox | Adapter diuji dengan server tiruan lokal (uji unit) dan ditandai "belum teruji" di UI |
-| Batas lisensi model | Katalog memuat lisensi dan catatan pembatasan; model non-komersial diberi label |
-| Ukuran model besar | Model tidak pernah masuk Git; `scripts/setup_models.py` mengunduh ke `~/.d4-ai-studio` |
+| Model LLM kecil (0,6 B) menghasilkan JSON tidak valid | Prompt per unit kecil, validasi skema, loop perbaikan, pesan error jelas |
+| Kualitas narasi model kecil terbatas | Adapter cloud atau model lokal yang lebih besar dapat diganti tanpa mengubah pipeline |
+| Bobot model dari mirror pihak ketiga | Verifikasi hash; sumber resmi diutamakan; status verifikasi ditampilkan |
+| ComfyUI/Cloud API belum teruji | Adapter ditandai *belum teruji*; kontrak HTTP mengikuti dokumentasi resmi; uji koneksi nyata tersedia di UI |
+| Render FFmpeg di CPU lambat | Render per scene, konkurensi terbatas, progres real-time |
+| Tidak ada GPU | Model video AI tidak dijalankan; fallback prosedural berlabel |
 
 ---
 
-## 15. Yang sengaja tidak dilakukan sekarang
+## 12. Lisensi & Kepatuhan
 
-- Multi-pengguna, kolaborasi real-time, dan billing.
-- Object storage dan CDN.
-- Render farm terdistribusi.
-- Model image/video proprietary yang butuh kartu kredit.
+- Kokoro-82M: Apache-2.0. Qwen3-0.6B: Apache-2.0. llama.cpp: MIT. Silero VAD: MIT. espeak-ng: GPL-3.0 (digunakan sebagai pustaka dinamis, tidak didistribusikan dalam repo).
+- Model/alat dengan lisensi non-komersial atau batas wilayah dari riset **tidak dimasukkan** sebagai default (FLUX.2 dev, F5-TTS, OmniVoice, MMS-TTS, Wav2Lip, MusicGen/AudioGen, HunyuanVideo 1.5, MiniMax H3).
+- Voice cloning tidak disediakan pada Fase 1–10; katalog hanya memuat TTS dengan suara bawaan. Jika ditambahkan kemudian, wajib persetujuan pemilik suara.
+- Batas pakai layanan gratis dicantumkan dengan tanggal pengecekan dan tautan sumber; tidak ada klaim "gratis" untuk layanan berbayar.
 
-Semua ini bisa ditambahkan kemudian tanpa mengubah antarmuka adapter.
+---
+
+## 13. Cara Menjalankan (target)
+
+```bash
+# 1. Persiapan
+./scripts/setup.sh            # venv backend, dependensi frontend, (opsional) unduh model
+
+# 2. Pengembangan
+./scripts/dev.sh              # backend :8000, frontend :5173 (proxy /api)
+
+# 3. Produksi lokal
+cd frontend && npm run build  # hasil build disajikan backend di :8000
+
+# 4. Uji
+./scripts/test.sh             # pytest backend + typecheck/build frontend
+```
+
+Variabel lingkungan utama: `D4AI_HOME` (default `~/.d4-ai-studio`), `D4AI_MASTER_KEY` (opsional; bila kosong dibuat kunci lokal acak), `D4AI_LLM_BASE_URL` (opsional; override endpoint LLM).
