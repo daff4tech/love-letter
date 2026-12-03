@@ -92,8 +92,16 @@ diatur dari halaman **Settings** dan disimpan di database.
 ## Tes
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest -q        # 32 tes
-cd frontend && npx tsc --noEmit && npx vitest run     # 10 tes
+cd backend && ../.venv/bin/python -m pytest -q        # 38 tes
+cd frontend && npx tsc --noEmit && npm test           # 10 tes komponen
+```
+
+Uji kontrak terhadap backend yang sedang berjalan (butuh model lokal untuk uji TTS dan workflow):
+
+```bash
+D4AI_DATA_DIR=/tmp/d4ai-contract .venv/bin/uvicorn app.main:app --app-dir backend --port 8010
+cd frontend && D4AI_CONTRACT_URL=http://127.0.0.1:8010 npx vitest run src/test/contract.test.ts
+# tambahkan D4AI_CONTRACT_WORKFLOW=1 untuk workflow penuh sampai video final
 ```
 
 ## Status

@@ -204,9 +204,14 @@ class WorkflowEngine:
 
     def cancel(self, db: Session, project_id: str) -> dict[str, int]:
         self._cancelled.add(project_id)
+        # Job yang menunggu persetujuan tidak bisa dilanjutkan lagi setelah workflow
+        # dibatalkan, jadi ikut dibatalkan agar tidak menggantung di daftar job.
         jobs = (
             db.query(Job)
-            .filter(Job.project_id == project_id, Job.status == JobStatus.PENDING)
+            .filter(
+                Job.project_id == project_id,
+                Job.status.in_([JobStatus.PENDING, JobStatus.WAITING_USER]),
+            )
             .all()
         )
         for job in jobs:
@@ -340,9 +345,13 @@ class WorkflowEngine:
                         db, project, key, workflow.options, job=job, workflow=workflow
                     )
                 except NeedsUserInput as exc:
+                    # Pembatalan yang masuk saat tahap berjalan harus menang atas jeda review,
+                    # supaya workflow yang sudah dibatalkan tidak hidup lagi sebagai waiting_user.
+                    self._check_cancel(project.id)
                     self._pause(db, workflow, project, key, str(exc))
                     raise
                 if outcome == "waiting_review":
+                    self._check_cancel(project.id)
                     self._pause(
                         db, workflow, project, key,
                         f"Menunggu persetujuan untuk tahap {stage_def(key).name}.",
@@ -352,6 +361,7 @@ class WorkflowEngine:
                 outcome = await self._auto_fix(db, project, workflow, job)
                 if outcome == "waiting_user":
                     message = "QC masih menemukan masalah setelah perbaikan otomatis."
+                    self._check_cancel(project.id)
                     self._pause(db, workflow, project, "qc", message)
                     raise NeedsUserInput(message)
             workflow.status = "done"

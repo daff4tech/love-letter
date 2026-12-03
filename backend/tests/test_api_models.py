@@ -39,6 +39,17 @@ def test_model_health(client):
     assert client.get("/api/health/models/tidak-ada").status_code == 404
 
 
+def test_all_adapter_health_checks_run(client):
+    """Tidak boleh ada adapter yang melempar exception saat pemeriksaan kesehatan."""
+    models = client.get("/api/health/models").json()["models"]
+    assert len(models) == 31
+    broken = [item for item in models if item["detail"].startswith("Kesalahan:")]
+    assert broken == [], broken
+    for item in models:
+        assert isinstance(item["ok"], bool)
+        assert item["detail"]
+
+
 def test_providers(client):
     providers = client.get("/api/providers").json()
     assert len(providers) == 11

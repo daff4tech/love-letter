@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import PurePosixPath
 from typing import Any, AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -69,9 +70,16 @@ def create_app() -> FastAPI:
 
         @app.get("/{full_path:path}", include_in_schema=False)
         async def spa(full_path: str) -> Any:
+            # Endpoint API dan media yang tidak dikenal harus 404, bukan HTML.
+            if full_path.startswith(("api/", "media/")):
+                raise HTTPException(404, "Tidak ditemukan.")
             candidate = (root / full_path).resolve()
             if full_path and candidate.is_file() and root in candidate.parents:
                 return FileResponse(candidate)
+            # Rute SPA tidak punya ekstensi berkas; permintaan berkas lain yang tidak
+            # ada (mis. /d4ai.db) ditolak agar tidak dijawab dengan index.html.
+            if PurePosixPath(full_path).suffix:
+                raise HTTPException(404, "Berkas tidak ditemukan.")
             return FileResponse(root / "index.html")
 
     else:

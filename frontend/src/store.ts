@@ -189,6 +189,8 @@ export const useApp = create<AppState>((set, get) => ({
         api.agentRuns(id),
         api.jobs(id),
       ]);
+      // Jangan pernah menyimpan bentuk yang tidak dikenal: halaman proyek akan crash.
+      if (!detail?.project?.id) throw new Error('Respons proyek dari server tidak valid.');
       set({
         project: detail,
         workflow: workflow.workflow,
@@ -215,6 +217,7 @@ export const useApp = create<AppState>((set, get) => ({
         api.agentRuns(current.project.id),
         api.jobs(current.project.id),
       ]);
+      if (!detail?.project?.id) return;
       set({ project: detail, workflow: workflow.workflow, runs, jobs });
     } catch {
       /* proyek mungkin sudah dihapus */

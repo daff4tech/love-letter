@@ -225,10 +225,10 @@ export function mockFetch(overrides: Record<string, unknown> = {}): { calls: Fet
       else if (path === '/api/models') data = { models, categories: ['llm', 'image'] };
       else if (path === '/api/providers') data = [];
       else if (path === '/api/settings') data = { values: settings, categories: [], defaults: settings };
-      else if (path === '/api/projects') data = [project];
+      else if (path === '/api/projects') data = method === 'POST' ? project : [project];
       else if (path === '/api/agents') data = { agents };
       else if (path === '/api/jobs') data = [];
-      else if (path === `/api/projects/${project.id}`) data = detail;
+      else if (path === `/api/projects/${project.id}`) data = method === 'DELETE' ? { deleted: project.id } : detail;
       else if (path === `/api/projects/${project.id}/workflow`) data = { workflow: null, history: [], jobs: [] };
       else if (path === `/api/projects/${project.id}/agent-runs`) data = [];
       else data = {};

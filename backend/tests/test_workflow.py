@@ -144,6 +144,53 @@ def test_review_mode_pauses_after_each_stage(client, fake_models):
     assert stages["script"]["status"] == "completed"
 
 
+def test_cancel_while_waiting_for_review(client, fake_models):
+    project = client.post("/api/projects", json={"name": "Batal", "idea": "Kucing kecil dan hujan."}).json()
+    started = client.post(
+        f"/api/projects/{project['id']}/workflow/start",
+        json={"from_stage": "research", "to_stage": "script", "review": True},
+    ).json()
+    job = wait_for_job(client, started["job"]["id"], timeout=120)
+    assert job["status"] == "Waiting for User"
+
+    cancelled = client.post(f"/api/projects/{project['id']}/workflow/cancel").json()
+    assert cancelled["jobs"] == 1
+    assert cancelled["workflows"] == 1
+    assert client.get(f"/api/jobs/{job['id']}").json()["status"] == "Cancelled"
+    assert client.get(f"/api/projects/{project['id']}/workflow").json()["workflow"]["status"] == "cancelled"
+    # Workflow yang sudah dibatalkan tidak bisa dilanjutkan.
+    assert client.post(f"/api/projects/{project['id']}/workflow/continue").status_code == 404
+
+
+def test_cancel_during_stage_wins_over_review_pause(client, fake_models, monkeypatch):
+    """Pembatalan yang masuk saat tahap berjalan tidak boleh dikalahkan oleh jeda review."""
+    from app.core.db import new_session
+    from app.main import app
+
+    engine = app.state.engine
+    project = client.post("/api/projects", json={"name": "Balapan", "idea": "Kucing kecil dan hujan."}).json()
+    original = engine._run_stage
+
+    async def cancelling(db, project_row, key, options, **kwargs):
+        outcome = await original(db, project_row, key, options, **kwargs)
+        other = new_session()
+        try:
+            engine.cancel(other, project_row.id)
+        finally:
+            other.close()
+        return outcome
+
+    monkeypatch.setattr(engine, "_run_stage", cancelling)
+    started = client.post(
+        f"/api/projects/{project['id']}/workflow/start",
+        json={"from_stage": "research", "to_stage": "script", "review": True},
+    ).json()
+    job = wait_for_job(client, started["job"]["id"], timeout=120)
+    assert job["status"] == "Cancelled"
+    workflow = client.get(f"/api/projects/{project['id']}/workflow").json()["workflow"]
+    assert workflow["status"] == "cancelled"
+
+
 def test_workflow_without_idea_waits_for_user(client):
     project = client.post("/api/projects", json={"name": "Tanpa Ide"}).json()
     started = client.post(f"/api/projects/{project['id']}/workflow/start", json={}).json()

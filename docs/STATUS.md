@@ -21,15 +21,30 @@ Terakhir diperbarui: 2026-12-03.
 
 | Pemeriksaan | Hasil |
 |-------------|-------|
-| `pytest -q` (backend) | 32 lulus |
+| `pytest -q` (backend) | 38 lulus |
 | `ruff check app tests --select F,E9` | bersih |
 | `tsc --noEmit` (frontend) | bersih |
 | `vite build` (frontend) | sukses, ±620 kB JS (196 kB gzip) |
-| `vitest run` (frontend) | 10 lulus |
+| `vitest run` (frontend, komponen) | 10 lulus |
+| `vitest run` (uji kontrak ke backend sungguhan) | 10 lulus |
 | E2E nyata via TestClient | job `Completed` 127 dtk, 11 agent run, QC 100, final 23,17 dtk |
 | E2E lewat HTTP + SPA | halaman, aset, `/media`, `/api/*` mengembalikan 200 |
 
 E2E nyata memakai qwen3-0.6b + Supertonic + Whisper + adapter prosedural pada 640×360@24, 2 scene.
+
+Uji kontrak (`frontend/src/test/contract.test.ts`) memanggil setiap fungsi `src/api.ts` terhadap
+backend sungguhan; dengan `D4AI_CONTRACT_WORKFLOW=1` ia juga menjalankan workflow penuh sampai
+video final (128 dtk, 11 agent run `Completed`).
+
+## Perbaikan yang ditemukan uji kontrak
+
+1. `TTSProvider` tidak punya `_now_ms`, sehingga pemeriksaan kesehatan ElevenLabs dan Google TTS
+   melempar exception.
+2. Membatalkan workflow saat job menunggu review meninggalkan job di status `Waiting for User`.
+3. Pembatalan yang masuk saat tahap berjalan dikalahkan jeda review: workflow yang sudah dibatalkan
+   hidup lagi sebagai `waiting_user`.
+4. Fallback SPA menjawab `index.html` untuk path API/media dan berkas yang tidak dikenal
+   (mis. `/d4ai.db`); sekarang 404.
 
 ## Yang sudah berjalan
 

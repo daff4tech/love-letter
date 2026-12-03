@@ -31,3 +31,9 @@ class TTSProvider(ABC):
 
     async def close(self) -> None:  # pragma: no cover
         return None
+
+    @staticmethod
+    def _now_ms() -> float:
+        import time
+
+        return time.perf_counter() * 1000.0

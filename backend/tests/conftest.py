@@ -22,6 +22,8 @@ os.environ["D4AI_DATA_DIR"] = str(_DATA_DIR)
 os.environ["D4AI_LLM_AUTO_START"] = "false"
 os.environ["D4AI_WORKER_CONCURRENCY"] = "1"
 os.environ["D4AI_AUTH_PASSWORD"] = ""
+# Tes tidak boleh bergantung pada apakah frontend/dist sudah dibangun.
+os.environ["D4AI_SERVE_FRONTEND"] = "false"
 
 
 @pytest.fixture(scope="session")
