@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Dashboard Surat Buat Luna 📊</title>
+  <style>
+    :root {
+      --pink: #ff4d7d;
+      --pink-dark: #e63362;
+      --ink: #4a2432;
+      --muted: #8a5a68;
+      --card: rgba(255,255,255,.92);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 10%, #ffd6e2 0, transparent 34%),
+        radial-gradient(circle at 88% 88%, #ffe3c2 0, transparent 36%),
+        linear-gradient(145deg, #fff1f4, #fff8ef);
+      padding: 28px 18px 48px;
+    }
+    main { width: min(880px, 100%); margin: 0 auto; }
+    header { text-align: center; margin-bottom: 26px; }
+    h1 { margin: 0 0 8px; font-size: clamp(2rem, 6vw, 3.2rem); }
+    header p { margin: 0; color: var(--muted); }
+    .live {
+      display: inline-flex; align-items: center; gap: 8px;
+      margin-top: 16px; padding: 7px 13px; border-radius: 999px;
+      background: white; color: var(--muted); font-weight: 700; font-size: .9rem;
+      box-shadow: 0 8px 24px rgba(74,36,50,.08);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #2fbf71; animation: pulse 1.6s infinite; }
+    @keyframes pulse { 50% { opacity: .35; transform: scale(.8); } }
+    .hero {
+      text-align: center;
+      background: linear-gradient(145deg, #ff7096, var(--pink-dark));
+      color: white;
+      border-radius: 30px;
+      padding: clamp(28px, 6vw, 46px);
+      box-shadow: 0 24px 55px rgba(230,51,98,.28);
+      margin-bottom: 18px;
+    }
+    .hero .label { font-weight: 800; letter-spacing: .04em; text-transform: uppercase; opacity: .9; }
+    .hero .number { font-size: clamp(4.5rem, 16vw, 8rem); line-height: 1; font-weight: 900; margin: 10px 0; }
+    .hero .verdict { font-size: 1.15rem; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255,77,125,.14);
+      border-radius: 24px;
+      padding: 24px;
+      text-align: center;
+      box-shadow: 0 16px 38px rgba(74,36,50,.09);
+    }
+    .card .icon { font-size: 2rem; }
+    .card .value { font-size: 2.6rem; font-weight: 900; margin: 6px 0 2px; }
+    .card .name { color: var(--muted); font-weight: 700; }
+    .actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+    button, .button {
+      border: 0; border-radius: 999px; padding: 13px 22px;
+      font: inherit; font-weight: 800; cursor: pointer; text-decoration: none;
+    }
+    button { background: var(--pink); color: white; }
+    .button { background: white; color: var(--pink-dark); border: 2px solid #f3cbd5; }
+    .note { text-align: center; color: var(--muted); line-height: 1.6; margin: 22px auto 0; max-width: 680px; }
+    .error { color: #b42318; font-weight: 700; }
+    @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Dashboard Luna 📊💌</h1>
+      <p>Memantau perjuangan tombol “Tidak” secara langsung.</p>
+      <div class="live"><span class="dot"></span><span id="status">Menghubungkan…</span></div>
+    </header>
+
+    <section class="hero" aria-live="polite">
+      <div class="label">Percobaan mencet tombol “Tidak”</div>
+      <div class="number" id="noAttempts">–</div>
+      <div class="verdict" id="verdict">Lagi ngintip datanya…</div>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <div class="icon">💌</div>
+        <div class="value" id="envelopeOpens">–</div>
+        <div class="name">Amplop dibuka</div>
+      </article>
+      <article class="card">
+        <div class="icon">❤️</div>
+        <div class="value" id="yesClicks">–</div>
+        <div class="name">Tombol “Mau” diklik</div>
+      </article>
+      <article class="card">
+        <div class="icon">🏃‍♀️</div>
+        <div class="value" id="ratio">–</div>
+        <div class="name">Rasio kabur per amplop</div>
+      </article>
+    </section>
+
+    <div class="actions">
+      <button id="refresh" type="button">Refresh sekarang</button>
+      <a class="button" href="./?preview=1">Coba situs tanpa menambah counter</a>
+    </div>
+
+    <p class="note" id="note">
+      Dashboard refresh otomatis tiap 5 detik. Penghitungan dimulai sejak fitur ini dipasang,
+      jadi percobaan sebelum itu tidak ikut tercatat.
+    </p>
+  </main>
+
+  <script>
+    const NAMESPACE = "daff4tech-love-letter-okaewop1ow83";
+    const counters = {
+      noAttempts: "no-attempts",
+      envelopeOpens: "envelope-opens",
+      yesClicks: "yes-clicks",
+    };
+
+    async function readCounter(key) {
+      const response = await fetch(
+        `https://abacus.jasoncameron.dev/get/${NAMESPACE}/${key}`,
+        { cache: "no-store" }
+      );
+      if (response.status === 404) return 0; // Belum pernah ada kejadian.
+      if (!response.ok) throw new Error(`Counter gagal dibaca (${response.status})`);
+      const data = await response.json();
+      return Number(data.value || 0);
+    }
+
+    function verdict(noAttempts, yesClicks) {
+      if (yesClicks > 0) return "Sudah klik “Mau”! Misi selesai ❤️🎉";
+      if (noAttempts === 0) return "Belum ada percobaan. Tombolnya masih santai 😌";
+      if (noAttempts < 3) return "Baru pemanasan. Dia masih penasaran 👀";
+      if (noAttempts < 8) return "Mulai serius mengejar tombolnya 🏃‍♀️💨";
+      if (noAttempts < 15) return "Perjuangan yang patut diapresiasi 😭";
+      return "Tombol “Tidak” sudah mengajukan cuti 🏖️";
+    }
+
+    async function refresh() {
+      const status = document.querySelector("#status");
+      try {
+        const [noAttempts, envelopeOpens, yesClicks] = await Promise.all([
+          readCounter(counters.noAttempts),
+          readCounter(counters.envelopeOpens),
+          readCounter(counters.yesClicks),
+        ]);
+
+        document.querySelector("#noAttempts").textContent = noAttempts.toLocaleString("id-ID");
+        document.querySelector("#envelopeOpens").textContent = envelopeOpens.toLocaleString("id-ID");
+        document.querySelector("#yesClicks").textContent = yesClicks.toLocaleString("id-ID");
+        document.querySelector("#ratio").textContent =
+          envelopeOpens > 0 ? (noAttempts / envelopeOpens).toFixed(1).replace(".", ",") + "×" : "–";
+        document.querySelector("#verdict").textContent = verdict(noAttempts, yesClicks);
+        status.textContent = "Live • terakhir dicek " + new Date().toLocaleTimeString("id-ID");
+      } catch (error) {
+        status.innerHTML = '<span class="error">Gagal mengambil data, coba refresh lagi</span>';
+      }
+    }
+
+    document.querySelector("#refresh").addEventListener("click", refresh);
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

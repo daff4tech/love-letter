@@ -214,6 +214,20 @@
     if (recipient) document.querySelectorAll("[data-recipient]").forEach(el => el.textContent = recipient);
     if (sender) document.querySelectorAll("[data-sender]").forEach(el => el.textContent = sender);
 
+    // Counter agregat untuk dashboard. Hanya angka total yang disimpan,
+    // tanpa nama, lokasi, atau data pribadi penerima.
+    // Tambahkan ?preview=1 untuk mencoba situs tanpa menambah counter.
+    const COUNTER_NAMESPACE = "daff4tech-love-letter-okaewop1ow83";
+    const trackingEnabled =
+      location.hostname === "daff4tech.github.io" && !params.has("preview");
+    function track(key) {
+      if (!trackingEnabled) return;
+      fetch(`https://abacus.jasoncameron.dev/hit/${COUNTER_NAMESPACE}/${key}`, {
+        keepalive: true,
+        cache: "no-store",
+      }).catch(() => {});
+    }
+
     // Hati melayang di latar.
     const hearts = document.querySelector("#hearts");
     for (let i = 0; i < 26; i++) {
@@ -228,7 +242,12 @@
     }
 
     const envelope = document.querySelector("#envelope");
+    let envelopeTracked = false;
     envelope.addEventListener("click", () => {
+      if (!envelopeTracked) {
+        envelopeTracked = true;
+        track("envelope-opens");
+      }
       envelope.querySelector(".flap").style.transform = "rotateX(180deg)";
       envelope.querySelector(".seal").style.opacity = "0";
       envelope.querySelector(".seal").style.scale = ".4";
@@ -244,10 +263,19 @@
     const buttons = document.querySelector("#buttons");
     const noTexts = ["Tidak", "Yakin?", "Pikir lagi dong", "Jangan gitu 🥺", "Tombolnya capek", "Yang merah aja", "Nggak bisa diklik", "Mau ya? ❤️"];
     let escapes = 0;
+    let lastNoTrackedAt = 0;
 
     function runAway(event) {
       event.preventDefault();
       escapes++;
+
+      // Satu gerakan mengejar tombol bisa memicu beberapa event sekaligus.
+      // Jeda ini memastikan satu percobaan hanya dihitung satu kali.
+      const now = Date.now();
+      if (now - lastNoTrackedAt > 450) {
+        lastNoTrackedAt = now;
+        track("no-attempts");
+      }
       no.textContent = noTexts[Math.min(escapes, noTexts.length - 1)];
       no.classList.add("runaway");
 
@@ -266,7 +294,12 @@
     no.addEventListener("click", runAway);
     no.addEventListener("focus", runAway);
 
+    let yesTracked = false;
     yes.addEventListener("click", () => {
+      if (!yesTracked) {
+        yesTracked = true;
+        track("yes-clicks");
+      }
       document.querySelector("#result").classList.add("show");
       no.hidden = true;
       yes.textContent = "Sudah resmi ❤️";
