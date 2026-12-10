@@ -44,7 +44,7 @@
     }
     #toast.show { opacity: 1; transform: scale(1); }
     .overlay {
-      position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
+      position: fixed; inset: 0; z-index: 20; pointer-events: auto; display: grid; place-items: center;
       padding: 20px; background: rgba(5,3,20,.36); backdrop-filter: blur(4px);
     }
     .overlay.hidden { display: none; }
@@ -61,6 +61,7 @@
     .rule { padding: 13px 8px; border-radius: 18px; background: rgba(255,255,255,.08); font-size: .86rem; font-weight: 780; }
     .rule span { display: block; font-size: 1.7rem; margin-bottom: 5px; }
     .play {
+      position: relative; z-index: 21; pointer-events: auto; touch-action: manipulation;
       border: 0; border-radius: 999px; padding: 16px 34px; cursor: pointer;
       background: linear-gradient(135deg,#00d4ff,#7b2ff7 55%,#ff4d7d);
       color: #fff; font: inherit; font-size: 1.15rem; font-weight: 950;
@@ -139,6 +140,23 @@
 
   <script>
     window.__neonGalaxyLoaded = false;
+    window.__neonStartQueued = false;
+    window.__requestNeonStart = function () {
+      if (window.__startNeonGalaxy) {
+        window.__startNeonGalaxy();
+      } else {
+        window.__neonStartQueued = true;
+        document.querySelector("#playBtn").textContent = "Memuat mesin 3D… 🚀";
+      }
+    };
+    document.querySelector("#playBtn").addEventListener("click", window.__requestNeonStart);
+    document.querySelector("#startScreen").addEventListener("click", function (event) {
+      if (event.target.id !== "playBtn") window.__requestNeonStart();
+    });
+    window.addEventListener("error", function (event) {
+      const box = document.querySelector("#loadError");
+      if (box && event.message) box.textContent = "Ada kendala memuat game: " + event.message;
+    });
     setTimeout(() => {
       if (!window.__neonGalaxyLoaded) {
         document.querySelector("#loadError").textContent =
@@ -486,7 +504,7 @@
       }
     }
 
-    document.querySelector("#playBtn").addEventListener("click", startGame);
+    window.__startNeonGalaxy = startGame;
     document.querySelector("#againBtn").addEventListener("click", startGame);
     document.querySelector("#resumeBtn").addEventListener("click", () => setPaused(false));
     document.querySelector("#pauseBtn").addEventListener("click", () => setPaused(state === "playing"));
@@ -661,6 +679,7 @@
     updateHud();
     window.__neonGalaxyLoaded = true;
     animate();
+    if (window.__neonStartQueued) startGame();
   </script>
 </body>
 </html>
