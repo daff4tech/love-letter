@@ -413,7 +413,7 @@
       for (const obj of objects) scene.remove(obj.mesh);
       objects = [];
       for (const p of particles) scene.remove(p.mesh);
-      particles = [];
+      particles.length = 0;
     }
 
     function startGame() {
