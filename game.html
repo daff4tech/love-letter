@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Bintang Ninja 🥷⭐</title>
+  <meta name="description" content="Game tebas buah secepat kilat. Hindari bom, kumpulkan combo, dan pecahkan rekor!" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; overscroll-behavior: none; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: #fff;
+      background:
+        radial-gradient(circle at 18% 12%, rgba(255,77,125,.35), transparent 34%),
+        radial-gradient(circle at 85% 88%, rgba(0,212,255,.28), transparent 36%),
+        linear-gradient(160deg, #160b2e, #241047 55%, #0b1e3a);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    .hud {
+      position: fixed; inset: 0 0 auto; z-index: 3;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      gap: 10px; padding: max(14px, env(safe-area-inset-top)) 16px 10px;
+      pointer-events: none;
+    }
+    .panel {
+      background: rgba(10, 6, 28, .48);
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 18px;
+      padding: 9px 14px;
+      backdrop-filter: blur(10px);
+      min-width: 104px;
+    }
+    .panel.right { text-align: right; }
+    .label { font-size: .72rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; opacity: .72; }
+    .value { font-size: 1.65rem; font-weight: 900; line-height: 1.05; }
+    .small { font-size: .86rem; font-weight: 700; opacity: .85; }
+    .controls { display: flex; gap: 8px; pointer-events: auto; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 14px; border: 1px solid rgba(255,255,255,.18);
+      background: rgba(10,6,28,.52); color: #fff; font-size: 1.15rem; cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+    #combo {
+      position: fixed; top: 104px; left: 50%; translate: -50% 0; z-index: 3;
+      font-size: clamp(1.4rem, 6vw, 2.4rem); font-weight: 950; color: #ffe45e;
+      text-shadow: 0 4px 24px rgba(255,180,0,.55); opacity: 0; transform: scale(.8);
+      transition: opacity .15s, transform .15s; pointer-events: none; white-space: nowrap;
+    }
+    #combo.show { opacity: 1; transform: scale(1); }
+    #banner {
+      position: fixed; top: 38%; left: 50%; translate: -50% -50%; z-index: 4;
+      font-size: clamp(2rem, 9vw, 4rem); font-weight: 950; text-align: center;
+      text-shadow: 0 8px 36px rgba(0,0,0,.45); opacity: 0; pointer-events: none;
+    }
+    #banner.show { animation: banner 1.25s ease both; }
+    @keyframes banner {
+      0% { opacity: 0; transform: scale(.65) rotate(-3deg); }
+      18%, 78% { opacity: 1; transform: scale(1) rotate(0); }
+      100% { opacity: 0; transform: scale(1.08) translateY(-18px); }
+    }
+    .overlay {
+      position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
+      padding: 20px; background: rgba(8, 4, 24, .38); backdrop-filter: blur(5px);
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      width: min(520px, 100%); text-align: center;
+      background: rgba(22, 12, 48, .86);
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 30px; padding: clamp(26px, 6vw, 42px);
+      box-shadow: 0 30px 80px rgba(0,0,0,.42);
+    }
+    .card .emoji { font-size: 4rem; line-height: 1; animation: bob 1.5s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
+    h1 { margin: 12px 0 8px; font-size: clamp(2.2rem, 9vw, 3.6rem); line-height: 1; }
+    .card p { color: rgba(255,255,255,.82); line-height: 1.65; margin: 0 auto 18px; max-width: 420px; }
+    .rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0 24px; }
+    .rule { background: rgba(255,255,255,.08); border-radius: 18px; padding: 13px 8px; font-size: .86rem; font-weight: 750; }
+    .rule span { display: block; font-size: 1.7rem; margin-bottom: 5px; }
+    .play {
+      border: 0; border-radius: 999px; padding: 16px 34px;
+      background: linear-gradient(135deg, #ff4d7d, #ff8a00);
+      color: #fff; font: inherit; font-size: 1.15rem; font-weight: 950; cursor: pointer;
+      box-shadow: 0 16px 36px rgba(255,77,125,.38);
+      transition: transform .16s;
+    }
+    .play:hover, .play:active { transform: scale(1.05); }
+    .final-score { font-size: 4.4rem; font-weight: 950; line-height: 1; margin: 12px 0 4px; color: #ffe45e; }
+    .record { color: #7CFFB2; font-weight: 900; min-height: 1.4em; }
+    @media (max-width: 560px) {
+      .panel { min-width: 88px; padding: 8px 11px; }
+      .value { font-size: 1.35rem; }
+      .controls .icon-btn { width: 40px; height: 40px; }
+      .rules { grid-template-columns: 1fr; }
+      .rule { display: flex; align-items: center; justify-content: center; gap: 8px; }
+      .rule span { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Area permainan Bintang Ninja"></canvas>
+
+  <div class="hud">
+    <div class="panel">
+      <div class="label">Skor</div>
+      <div class="value" id="score">0</div>
+      <div class="small">Rekor: <span id="best">0</span></div>
+    </div>
+    <div class="controls">
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="Matikan suara">🔊</button>
+      <button class="icon-btn" id="pauseBtn" type="button" aria-label="Jeda">⏸️</button>
+    </div>
+    <div class="panel right">
+      <div class="label">Nyawa</div>
+      <div class="value" id="lives">❤️❤️❤️</div>
+      <div class="small">Level <span id="level">1</span></div>
+    </div>
+  </div>
+
+  <div id="combo"></div>
+  <div id="banner"></div>
+
+  <section class="overlay" id="startScreen">
+    <div class="card">
+      <div class="emoji">🥷⭐</div>
+      <h1>Bintang Ninja</h1>
+      <p>Geser jari atau mouse secepat kilat untuk menebas buah yang beterbangan. Makin cepat combo-mu, makin besar skornya!</p>
+      <div class="rules">
+        <div class="rule"><span>🍉</span>Tebas buahnya</div>
+        <div class="rule"><span>💣</span>Jangan kena bom</div>
+        <div class="rule"><span>⭐❄️❤️</span>Ambil bonusnya</div>
+      </div>
+      <button class="play" id="playBtn" type="button">Mulai main ▶</button>
+    </div>
+  </section>
+
+  <section class="overlay hidden" id="gameOverScreen">
+    <div class="card">
+      <div class="emoji">🏆</div>
+      <h1>Game Over!</h1>
+      <div class="final-score" id="finalScore">0</div>
+      <p id="finalText">Skor akhir kamu</p>
+      <div class="record" id="recordText"></div>
+      <p id="statsText"></p>
+      <button class="play" id="againBtn" type="button">Main lagi ↻</button>
+    </div>
+  </section>
+
+  <section class="overlay hidden" id="pauseScreen">
+    <div class="card">
+      <div class="emoji">⏸️</div>
+      <h1>Jeda dulu</h1>
+      <p>Tarik napas. Buahnya juga lagi istirahat kok.</p>
+      <button class="play" id="resumeBtn" type="button">Lanjut main ▶</button>
+    </div>
+  </section>
+
+  <script>
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.querySelector("#score");
+    const bestEl = document.querySelector("#best");
+    const livesEl = document.querySelector("#lives");
+    const levelEl = document.querySelector("#level");
+    const comboEl = document.querySelector("#combo");
+    const bannerEl = document.querySelector("#banner");
+
+    const FRUITS = [
+      { emoji: "🍉", color: "#ff4d6d", points: 10 },
+      { emoji: "🍓", color: "#ff3355", points: 10 },
+      { emoji: "🍊", color: "#ff9500", points: 10 },
+      { emoji: "🍍", color: "#ffd60a", points: 15 },
+      { emoji: "🥝", color: "#7ac74f", points: 15 },
+      { emoji: "🍑", color: "#ff9e7d", points: 10 },
+      { emoji: "🍇", color: "#9b5de5", points: 15 },
+    ];
+
+    let W = 0, H = 0, DPR = 1;
+    let state = "menu"; // menu | playing | paused | over
+    let objects = [], particles = [], floaters = [], trail = [], stars = [];
+    let score = 0, lives = 3, level = 1, sliced = 0, bestCombo = 0;
+    let combo = 0, lastSliceAt = 0, spawnTimer = 0, elapsed = 0;
+    let slowUntil = 0, shake = 0, lastTime = performance.now();
+    let pointerDown = false, lastPointer = null;
+    let soundOn = true, audioCtx = null;
+    let best = Number(localStorage.getItem("bintang-ninja-best") || 0);
+    bestEl.textContent = best.toLocaleString("id-ID");
+
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * DPR; canvas.height = H * DPR;
+      canvas.style.width = W + "px"; canvas.style.height = H + "px";
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      stars = Array.from({ length: 90 }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        r: Math.random() * 1.8 + .4, tw: Math.random() * Math.PI * 2,
+      }));
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    function beep(freq, duration = .08, type = "sine", volume = .05, slideTo = null) {
+      if (!soundOn) return;
+      try {
+        audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(freq, t);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + duration);
+        gain.gain.setValueAtTime(volume, t);
+        gain.gain.exponentialRampToValueAtTime(.0001, t + duration);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t); osc.stop(t + duration);
+      } catch {}
+    }
+    const sndSlice = () => beep(720 + combo * 45, .09, "triangle", .055, 1250);
+    const sndBonus = () => { beep(880, .1, "sine", .06); setTimeout(() => beep(1320, .14, "sine", .06), 70); };
+    const sndBoom = () => beep(150, .38, "sawtooth", .09, 42);
+    const sndMiss = () => beep(260, .16, "sine", .045, 150);
+
+    function updateHud() {
+      scoreEl.textContent = score.toLocaleString("id-ID");
+      bestEl.textContent = Math.max(best, score).toLocaleString("id-ID");
+      livesEl.textContent = lives > 0 ? "❤️".repeat(Math.min(lives, 5)) : "💔";
+      levelEl.textContent = level;
+    }
+
+    function showBanner(text) {
+      bannerEl.textContent = text;
+      bannerEl.classList.remove("show");
+      void bannerEl.offsetWidth;
+      bannerEl.classList.add("show");
+    }
+
+    function spawnBatch() {
+      const batch = 1 + Math.floor(Math.random() * Math.min(2 + level, 5));
+      for (let i = 0; i < batch; i++) {
+        const roll = Math.random();
+        let type = "fruit", fruit = FRUITS[Math.floor(Math.random() * FRUITS.length)];
+        if (roll > .965) type = "heart";
+        else if (roll > .925) type = "ice";
+        else if (roll > .865) type = "star";
+        else if (roll > .72 && elapsed > 4) type = "bomb";
+
+        const special = {
+          star:  { emoji: "⭐", color: "#ffe45e", points: 50 },
+          ice:   { emoji: "❄️", color: "#7ee7ff", points: 20 },
+          heart: { emoji: "❤️", color: "#ff4d7d", points: 20 },
+          bomb:  { emoji: "💣", color: "#555", points: 0 },
+        }[type];
+
+        const radius = Math.max(27, Math.min(42, W * .052)) * (type === "star" ? .92 : 1);
+        objects.push({
+          type, ...(special || fruit),
+          x: radius + Math.random() * Math.max(1, W - radius * 2),
+          y: H + radius + Math.random() * 70,
+          vx: (Math.random() - .5) * W * .22,
+          vy: -(H * (.92 + Math.random() * .28) + level * 18),
+          r: radius,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - .5) * 4.5,
+          sliced: false,
+        });
+      }
+    }
+
+    function burst(x, y, color, count = 22, power = 280) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = (Math.random() * .75 + .25) * power;
+        particles.push({
+          x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 70,
+          life: .65 + Math.random() * .45, age: 0,
+          r: 2 + Math.random() * 5, color,
+        });
+      }
+    }
+
+    function addFloater(x, y, text, color = "#fff") {
+      floaters.push({ x, y, text, color, age: 0, life: .95 });
+    }
+
+    function loseLife(reason, x, y) {
+      lives--; combo = 0; comboEl.classList.remove("show");
+      addFloater(x, y, reason, "#ff8fa3");
+      updateHud();
+      if (lives <= 0) gameOver();
+    }
+
+    function sliceObject(obj) {
+      obj.sliced = true;
+      const now = performance.now();
+      combo = now - lastSliceAt < 750 ? combo + 1 : 1;
+      lastSliceAt = now;
+      bestCombo = Math.max(bestCombo, combo);
+
+      if (obj.type === "bomb") {
+        shake = 18; sndBoom();
+        burst(obj.x, obj.y, "#ffb703", 42, 430);
+        burst(obj.x, obj.y, "#555", 26, 320);
+        loseLife("BOOM! -1 ❤️", obj.x, obj.y - 20);
+        return;
+      }
+
+      sliced++;
+      const multiplier = 1 + Math.floor(combo / 5);
+      const gained = obj.points * multiplier;
+      score += gained;
+      burst(obj.x, obj.y, obj.color, obj.type === "star" ? 38 : 24);
+      addFloater(obj.x, obj.y - obj.r, "+" + gained, obj.type === "star" ? "#ffe45e" : "#fff");
+
+      if (combo >= 3) {
+        comboEl.textContent = `COMBO ×${combo} 🔥`;
+        comboEl.classList.add("show");
+      }
+      if (combo > 0 && combo % 10 === 0) {
+        score += 50;
+        showBanner(`COMBO ${combo}! +50 🔥`);
+        sndBonus();
+      } else if (obj.type === "fruit") sndSlice();
+      else sndBonus();
+
+      if (obj.type === "ice") {
+        slowUntil = performance.now() + 3500;
+        showBanner("SLOW MOTION ❄️");
+      }
+      if (obj.type === "heart" && lives < 5) {
+        lives++;
+        addFloater(obj.x, obj.y - obj.r - 28, "+1 ❤️", "#ff8fa3");
+      }
+
+      const newLevel = 1 + Math.floor(sliced / 20);
+      if (newLevel > level) {
+        level = newLevel;
+        showBanner(`LEVEL ${level}! ⚡`);
+        sndBonus();
+      }
+      updateHud();
+    }
+
+    function segmentHitsCircle(a, b, c) {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy || 1;
+      let t = ((c.x - a.x) * dx + (c.y - a.y) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const px = a.x + t * dx, py = a.y + t * dy;
+      return Math.hypot(c.x - px, c.y - py) <= c.r;
+    }
+
+    function pointerPos(event) {
+      return { x: event.clientX, y: event.clientY, t: performance.now() };
+    }
+    canvas.addEventListener("pointerdown", event => {
+      pointerDown = true;
+      lastPointer = pointerPos(event);
+      trail = [lastPointer];
+      canvas.setPointerCapture?.(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", event => {
+      const pos = pointerPos(event);
+      if (state === "playing" && lastPointer) {
+        const speed = Math.hypot(pos.x - lastPointer.x, pos.y - lastPointer.y);
+        if (speed > 7) {
+          for (const obj of objects) {
+            if (!obj.sliced && segmentHitsCircle(lastPointer, pos, obj)) sliceObject(obj);
+          }
+        }
+      }
+      if (pointerDown || event.pointerType === "mouse") {
+        trail.push(pos);
+        if (trail.length > 18) trail.shift();
+      }
+      lastPointer = pos;
+    });
+    const endPointer = () => { pointerDown = false; lastPointer = null; };
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
+
+    function startGame() {
+      objects = []; particles = []; floaters = []; trail = [];
+      score = 0; lives = 3; level = 1; sliced = 0; bestCombo = 0;
+      combo = 0; elapsed = 0; spawnTimer = .25; shake = 0; slowUntil = 0;
+      state = "playing";
+      document.querySelector("#startScreen").classList.add("hidden");
+      document.querySelector("#gameOverScreen").classList.add("hidden");
+      document.querySelector("#pauseScreen").classList.add("hidden");
+      updateHud();
+      showBanner("TEBAS! 🥷");
+      beep(660, .1, "triangle", .06, 990);
+    }
+
+    function gameOver() {
+      state = "over";
+      const isRecord = score > best;
+      if (isRecord) {
+        best = score;
+        localStorage.setItem("bintang-ninja-best", String(best));
+      }
+      document.querySelector("#finalScore").textContent = score.toLocaleString("id-ID");
+      document.querySelector("#recordText").textContent = isRecord ? "🎉 Rekor baru!" : "";
+      document.querySelector("#statsText").textContent =
+        `Kamu menebas ${sliced} target, combo terbaik ×${bestCombo}, dan sampai level ${level}. Rekor: ${best.toLocaleString("id-ID")}.`;
+      document.querySelector("#gameOverScreen").classList.remove("hidden");
+      updateHud();
+      beep(392, .22, "triangle", .06, 196);
+    }
+
+    function setPaused(paused) {
+      if (paused && state === "playing") {
+        state = "paused";
+        document.querySelector("#pauseScreen").classList.remove("hidden");
+      } else if (!paused && state === "paused") {
+        state = "playing";
+        document.querySelector("#pauseScreen").classList.add("hidden");
+      }
+    }
+
+    document.querySelector("#playBtn").addEventListener("click", startGame);
+    document.querySelector("#againBtn").addEventListener("click", startGame);
+    document.querySelector("#resumeBtn").addEventListener("click", () => setPaused(false));
+    document.querySelector("#pauseBtn").addEventListener("click", () => setPaused(state === "playing"));
+    document.querySelector("#soundBtn").addEventListener("click", event => {
+      soundOn = !soundOn;
+      event.currentTarget.textContent = soundOn ? "🔊" : "🔇";
+      event.currentTarget.setAttribute("aria-label", soundOn ? "Matikan suara" : "Nyalakan suara");
+      if (soundOn) beep(880, .08, "sine", .05);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) setPaused(true);
+    });
+    window.addEventListener("keydown", event => {
+      if (event.code === "Space" && state !== "playing") { event.preventDefault(); startGame(); }
+      if (event.key.toLowerCase() === "p" || event.key === "Escape") setPaused(state === "playing");
+    });
+
+    function drawBackground(now) {
+      ctx.clearRect(0, 0, W, H);
+      for (const star of stars) {
+        const alpha = .28 + .55 * Math.abs(Math.sin(now / 900 + star.tw));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Bulan
+      ctx.font = "54px serif";
+      ctx.textAlign = "right"; ctx.textBaseline = "top";
+      ctx.globalAlpha = .9;
+      ctx.fillText("🌙", W - 18, 92);
+      ctx.globalAlpha = 1;
+    }
+
+    function frame(now) {
+      const rawDt = Math.min((now - lastTime) / 1000, .033);
+      lastTime = now;
+      const slow = now < slowUntil;
+      const dt = rawDt * (slow ? .38 : 1);
+
+      ctx.save();
+      if (shake > 0) {
+        ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+        shake *= .86;
+        if (shake < .4) shake = 0;
+      }
+      drawBackground(now);
+      if (slow) {
+        ctx.fillStyle = "rgba(126,231,255,.09)";
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      if (state === "playing") {
+        elapsed += rawDt;
+        spawnTimer -= rawDt;
+        if (spawnTimer <= 0) {
+          spawnBatch();
+          spawnTimer = Math.max(.42, 1.05 - level * .075 - elapsed * .0025) * (0.75 + Math.random() * .5);
+        }
+        if (combo > 0 && now - lastSliceAt > 900) {
+          combo = 0;
+          comboEl.classList.remove("show");
+        }
+      }
+
+      const gravity = H * 1.55;
+      objects = objects.filter(obj => {
+        if (state === "playing") {
+          obj.vy += gravity * dt;
+          obj.x += obj.vx * dt;
+          obj.y += obj.vy * dt;
+          obj.rot += obj.vr * dt;
+          if (obj.x < obj.r || obj.x > W - obj.r) obj.vx *= -1;
+          obj.x = Math.max(obj.r, Math.min(W - obj.r, obj.x));
+        }
+        if (obj.sliced) return false;
+        if (obj.y - obj.r > H + 30) {
+          if (state === "playing" && obj.type === "fruit") {
+            sndMiss();
+            loseLife("Kelewatan! -1 ❤️", obj.x, H - 70);
+          }
+          return false;
+        }
+        ctx.save();
+        ctx.translate(obj.x, obj.y);
+        ctx.rotate(obj.rot);
+        ctx.shadowColor = obj.color;
+        ctx.shadowBlur = obj.type === "bomb" ? 8 : 22;
+        ctx.font = `${obj.r * 1.72}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(obj.emoji, 0, 2);
+        ctx.restore();
+        return true;
+      });
+
+      particles = particles.filter(p => {
+        p.age += rawDt;
+        p.vy += H * .9 * rawDt;
+        p.x += p.vx * rawDt; p.y += p.vy * rawDt;
+        const alpha = 1 - p.age / p.life;
+        if (alpha <= 0) return false;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        return true;
+      });
+
+      floaters = floaters.filter(f => {
+        f.age += rawDt;
+        if (f.age > f.life) return false;
+        ctx.globalAlpha = 1 - f.age / f.life;
+        ctx.fillStyle = f.color;
+        ctx.font = "900 24px ui-rounded, system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 8;
+        ctx.fillText(f.text, f.x, f.y - f.age * 58);
+        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+        return true;
+      });
+
+      // Jejak pedang
+      trail = trail.filter(p => now - p.t < 130);
+      if (trail.length > 1) {
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        for (let i = 1; i < trail.length; i++) {
+          const alpha = i / trail.length;
+          ctx.strokeStyle = `rgba(126,231,255,${alpha * .85})`;
+          ctx.lineWidth = 2 + alpha * 7;
+          ctx.shadowColor = "#7ee7ff"; ctx.shadowBlur = 16;
+          ctx.beginPath();
+          ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
+          ctx.lineTo(trail[i].x, trail[i].y);
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+      requestAnimationFrame(frame);
+    }
+    updateHud();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
