@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Surat Buat Kamu 💌</title>
+  <meta name="description" content="Ada surat kecil buat kamu. Klik amplopnya ya." />
+  <style>
+    :root {
+      --pink: #ff4d7d;
+      --pink-dark: #e63362;
+      --cream: #fff7f3;
+      --ink: #4a2432;
+      --muted: #8a5a68;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      font-family: ui-rounded, "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 15%, #ffd6e2 0, transparent 34%),
+        radial-gradient(circle at 85% 85%, #ffe3c2 0, transparent 36%),
+        linear-gradient(145deg, #fff1f4, #fff8ef);
+      overflow-x: hidden;
+    }
+    .hearts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    .heart {
+      position: absolute;
+      bottom: -40px;
+      color: rgba(255, 77, 125, .35);
+      animation: floatUp linear infinite;
+      user-select: none;
+    }
+    @keyframes floatUp {
+      to { transform: translateY(-115vh) rotate(28deg); opacity: 0; }
+    }
+    main {
+      position: relative;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 28px 18px 48px;
+    }
+    .card { width: min(680px, 100%); text-align: center; }
+    h1 { margin: 0 0 8px; font-size: clamp(2rem, 7vw, 3.4rem); line-height: 1.05; }
+    .subtitle { margin: 0 auto 34px; color: var(--muted); font-size: 1.05rem; }
+    .envelope-wrap { display: grid; place-items: center; min-height: 300px; }
+    .envelope {
+      position: relative;
+      width: min(340px, 88vw);
+      aspect-ratio: 1.55;
+      border: 0;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #ff8fab, #ff4d7d);
+      box-shadow: 0 24px 55px rgba(230, 51, 98, .28);
+      cursor: pointer;
+      transition: transform .25s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .envelope:hover { transform: translateY(-4px) rotate(-1deg); }
+    .envelope:focus-visible { outline: 4px solid rgba(255, 77, 125, .35); outline-offset: 5px; }
+    .envelope::before,
+    .envelope::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+    .envelope::before {
+      background: linear-gradient(155deg, transparent 49.5%, rgba(255,255,255,.28) 50%, transparent 50.5%),
+                  linear-gradient(-155deg, transparent 49.5%, rgba(255,255,255,.28) 50%, transparent 50.5%);
+    }
+    .flap {
+      position: absolute;
+      inset: 0 0 auto;
+      height: 54%;
+      background: linear-gradient(180deg, #ffb3c6, #ff7096);
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+      border-radius: 18px 18px 0 0;
+      transform-origin: top;
+      transition: transform .65s ease;
+      z-index: 2;
+    }
+    .seal {
+      position: absolute;
+      left: 50%; top: 50%;
+      translate: -50% -50%;
+      width: 64px; height: 64px;
+      display: grid; place-items: center;
+      border-radius: 50%;
+      background: var(--cream);
+      font-size: 30px;
+      box-shadow: 0 8px 22px rgba(74, 36, 50, .18);
+      z-index: 3;
+      transition: opacity .25s ease, scale .25s ease;
+    }
+    .hint { margin-top: 22px; color: var(--muted); font-weight: 650; animation: bob 1.6s ease-in-out infinite; }
+    @keyframes bob { 50% { transform: translateY(-4px); } }
+    .letter {
+      display: none;
+      text-align: left;
+      background: rgba(255, 255, 255, .92);
+      border: 1px solid rgba(255, 77, 125, .16);
+      border-radius: 26px;
+      padding: clamp(24px, 6vw, 44px);
+      box-shadow: 0 24px 60px rgba(74, 36, 50, .14);
+    }
+    .letter.show { display: block; animation: rise .7s ease both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(28px) scale(.98); } }
+    .letter p { font-size: 1.08rem; line-height: 1.75; }
+    .signature { text-align: right; font-weight: 700; color: var(--pink-dark); }
+    .question { margin-top: 34px; text-align: center; }
+    .question h2 { font-size: clamp(1.55rem, 5vw, 2.2rem); margin: 0 0 20px; }
+    .buttons {
+      position: relative;
+      min-height: 128px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: 0;
+      border-radius: 999px;
+      padding: 15px 30px;
+      font: inherit;
+      font-weight: 800;
+      font-size: 1.05rem;
+      cursor: pointer;
+      transition: transform .18s ease, background .18s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .yes { background: var(--pink); color: white; box-shadow: 0 12px 28px rgba(255, 77, 125, .32); }
+    .yes:hover { transform: scale(1.06); background: var(--pink-dark); }
+    .no {
+      background: white;
+      color: var(--muted);
+      border: 2px solid #f3cbd5;
+      touch-action: manipulation;
+    }
+    .no.runaway { position: absolute; }
+    .result { display: none; margin-top: 10px; font-size: 1.25rem; font-weight: 800; color: var(--pink-dark); }
+    .result.show { display: block; animation: rise .55s ease both; }
+    .burst {
+      position: fixed;
+      left: 50%; top: 58%;
+      pointer-events: none;
+      font-size: 26px;
+      animation: burst 1.35s ease-out forwards;
+      z-index: 10;
+    }
+    @keyframes burst {
+      to { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(1.35); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="hearts" id="hearts" aria-hidden="true"></div>
+
+  <main>
+    <section class="card" aria-live="polite">
+      <div id="intro">
+        <h1>Ada surat buat <span data-recipient>kamu</span> 💌</h1>
+        <p class="subtitle">Jangan dibuka sambil senyum-senyum sendiri ya. Eh, boleh deng.</p>
+
+        <div class="envelope-wrap">
+          <div>
+            <button class="envelope" id="envelope" type="button" aria-label="Buka surat">
+              <span class="flap"></span>
+              <span class="seal">❤️</span>
+            </button>
+            <div class="hint">Klik amplopnya ↑</div>
+          </div>
+        </div>
+      </div>
+
+      <article class="letter" id="letter">
+        <p>Hai <strong data-recipient>kamu</strong>,</p>
+        <p>
+          Aku cuma mau bilang, dari sekian banyak hal random yang terjadi tiap hari,
+          ngobrol sama kamu selalu jadi bagian favoritku. Kamu bikin hari yang biasa aja
+          terasa lebih seru, dan hari yang capek terasa lebih ringan.
+        </p>
+        <p>
+          Jadi… aku bikin surat kecil ini karena ada satu pertanyaan yang sudah lama
+          pengin aku tanyakan langsung.
+        </p>
+        <p class="signature">— <span data-sender>aku</span></p>
+
+        <div class="question" id="question">
+          <h2>Mau jadi pacarku? 🥺</h2>
+          <div class="buttons" id="buttons">
+            <button class="btn yes" id="yes" type="button">Mau ❤️</button>
+            <button class="btn no" id="no" type="button">Tidak</button>
+          </div>
+          <p class="result" id="result">YAAAY! Resmi ya mulai hari ini ❤️✨</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    // Personalisasi lewat URL, contoh:
+    // index.html?untuk=Nadia&dari=Daffa
+    const params = new URLSearchParams(location.search);
+    const recipient = params.get("untuk")?.trim();
+    const sender = params.get("dari")?.trim();
+    if (recipient) document.querySelectorAll("[data-recipient]").forEach(el => el.textContent = recipient);
+    if (sender) document.querySelectorAll("[data-sender]").forEach(el => el.textContent = sender);
+
+    // Hati melayang di latar.
+    const hearts = document.querySelector("#hearts");
+    for (let i = 0; i < 26; i++) {
+      const heart = document.createElement("span");
+      heart.className = "heart";
+      heart.textContent = ["❤️", "💗", "💖", "🩷"][i % 4];
+      heart.style.left = Math.random() * 100 + "vw";
+      heart.style.fontSize = 14 + Math.random() * 24 + "px";
+      heart.style.animationDuration = 7 + Math.random() * 8 + "s";
+      heart.style.animationDelay = -Math.random() * 12 + "s";
+      hearts.append(heart);
+    }
+
+    const envelope = document.querySelector("#envelope");
+    envelope.addEventListener("click", () => {
+      envelope.querySelector(".flap").style.transform = "rotateX(180deg)";
+      envelope.querySelector(".seal").style.opacity = "0";
+      envelope.querySelector(".seal").style.scale = ".4";
+      setTimeout(() => {
+        document.querySelector("#intro").hidden = true;
+        document.querySelector("#letter").classList.add("show");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 620);
+    });
+
+    const no = document.querySelector("#no");
+    const yes = document.querySelector("#yes");
+    const buttons = document.querySelector("#buttons");
+    const noTexts = ["Tidak", "Yakin?", "Pikir lagi dong", "Jangan gitu 🥺", "Tombolnya capek", "Yang merah aja", "Nggak bisa diklik", "Mau ya? ❤️"];
+    let escapes = 0;
+
+    function runAway(event) {
+      event.preventDefault();
+      escapes++;
+      no.textContent = noTexts[Math.min(escapes, noTexts.length - 1)];
+      no.classList.add("runaway");
+
+      const box = buttons.getBoundingClientRect();
+      const maxX = Math.max(0, box.width - no.offsetWidth);
+      const maxY = Math.max(0, box.height - no.offsetHeight);
+      no.style.left = Math.random() * maxX + "px";
+      no.style.top = Math.random() * maxY + "px";
+
+      const yesScale = Math.min(1 + escapes * 0.09, 1.55);
+      yes.style.transform = `scale(${yesScale})`;
+    }
+
+    no.addEventListener("pointerenter", runAway);
+    no.addEventListener("pointerdown", runAway);
+    no.addEventListener("click", runAway);
+    no.addEventListener("focus", runAway);
+
+    yes.addEventListener("click", () => {
+      document.querySelector("#result").classList.add("show");
+      no.hidden = true;
+      yes.textContent = "Sudah resmi ❤️";
+
+      for (let i = 0; i < 42; i++) {
+        const piece = document.createElement("span");
+        piece.className = "burst";
+        piece.textContent = ["❤️", "💖", "✨", "🎉", "💗"][i % 5];
+        piece.style.setProperty("--x", (Math.random() * 560 - 280) + "px");
+        piece.style.setProperty("--y", (Math.random() * -420 - 40) + "px");
+        piece.style.setProperty("--r", (Math.random() * 260 - 130) + "deg");
+        document.body.append(piece);
+        setTimeout(() => piece.remove(), 1400);
+      }
+    });
+  </script>
+</body>
+</html>
