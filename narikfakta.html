@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard NarikFakta — Performa Media Sosial</title>
+<meta name="description" content="Dashboard performa akun media sosial NarikFakta: YouTube, Instagram, dan TikTok.">
+<style>
+:root{
+  --bg:#0b0f17; --panel:#121a28; --panel2:#162135; --line:#22314d;
+  --text:#eaf2ff; --muted:#93a7c4; --cyan:#47DBFF; --pink:#FF7AB8;
+  --yt:#ff5a5a; --ig:#ff7ab8; --tt:#47dbff; --radius:16px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(900px 500px at 15% -10%,rgba(71,219,255,.16),transparent 60%),radial-gradient(900px 500px at 90% -10%,rgba(255,122,184,.14),transparent 60%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.55}
+a{color:var(--cyan);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 48px}
+header{padding:26px 0 8px}
+.eyebrow{color:var(--muted);font-size:.82rem;letter-spacing:.14em;text-transform:uppercase}
+h1{margin:.2em 0 .15em;font-size:clamp(1.9rem,5vw,2.8rem);line-height:1.12}
+h1 .c{color:var(--cyan)} h1 .p{color:var(--pink)}
+.sub{color:var(--muted);max-width:68ch}
+.note{margin-top:14px;background:rgba(71,219,255,.08);border:1px solid rgba(71,219,255,.35);border-radius:12px;padding:12px 14px;font-size:.93rem}
+h2{margin:34px 0 6px;font-size:1.35rem}
+h2 + .lead{color:var(--muted);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.card .top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.plat{font-weight:700;font-size:1.08rem}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:8px;vertical-align:-1px}
+.handle{color:var(--muted);font-size:.92rem}
+.big{font-size:2rem;font-weight:800;margin:12px 0 2px}
+.big small{font-size:.95rem;color:var(--muted);font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:14px}
+.stat{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:1.12rem}
+.stat span{color:var(--muted);font-size:.82rem}
+.meta{color:var(--muted);font-size:.88rem;margin-top:12px}
+.episode{border-color:rgba(255,122,184,.45)}
+.epgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.when{color:var(--muted);font-size:.88rem}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:700;border:1px solid var(--line);color:var(--muted)}
+.badge.hot{color:#0b0f17;background:var(--cyan);border-color:var(--cyan)}
+.chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 76px;align-items:center;gap:12px;margin:12px 0}
+.bar-label{color:var(--muted);font-size:.92rem}
+.track{background:rgba(255,255,255,.06);border-radius:999px;height:20px;overflow:hidden}
+.fill{height:100%;border-radius:999px;min-width:4px}
+.bar-val{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+th,td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.08em}
+tr:last-child td{border-bottom:none}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+ul{padding-left:1.2em} li{margin:.35em 0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+footer{color:var(--muted);font-size:.88rem;margin-top:40px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:560px){.bar-row{grid-template-columns:84px 1fr 64px}.stats{grid-template-columns:1fr 1fr}th,td{padding:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">NarikFakta · Studio Kreator</div>
+  <h1>Dashboard <span class="c">Narik</span><span class="p">Fakta</span></h1>
+  <p class="sub">Performa semua akun media sosial NarikFakta dalam satu halaman: YouTube, Instagram, dan TikTok.</p>
+  <div class="note"><strong>Terakhir diperbarui: <span id="updated"></span>.</strong> Ini snapshot data yang diperbarui berkala oleh Remy dari YouTube Studio, Instagram Insights, dan TikTok — bukan API live, jadi angka di sini adalah kondisi pada waktu pembaruan di atas.</div>
+</header>
+
+<h2>Tiga platform</h2>
+<p class="lead">Satu produksi, tiga kolam penonton. Identitas sama di semua platform: Bang Fakta &amp; Kak Kiran.</p>
+<section class="grid" id="platforms"></section>
+
+<h2>Episode terbaru</h2>
+<p class="lead" id="episode-lead"></p>
+<section class="epgrid" id="episode"></section>
+<p class="meta" id="episode-note"></p>
+
+<h2>Perbandingan baseline</h2>
+<p class="lead">Angka baseline sebelum episode Gravitasi dihitung penuh. Periode tiap platform mengikuti data yang tersedia saat snapshot.</p>
+<div class="cols">
+  <div class="chart"><h3 style="margin-top:0">Views baseline per platform</h3><div id="chart-views"></div><p class="meta">YouTube &amp; Instagram: total views periode baseline. TikTok: views video terbaik (total akun belum tersedia).</p></div>
+  <div class="chart"><h3 style="margin-top:0">Likes video terbaik per platform</h3><div id="chart-likes"></div><p class="meta">Likes tertinggi dari satu video lama di tiap platform.</p></div>
+</div>
+
+<h2>Video lama terbaik</h2>
+<p class="lead">Pelajaran dari data: topik “bagaimana jika…” dan klaim mengejutkan adalah yang paling bekerja.</p>
+<table>
+<thead><tr><th>Platform</th><th>Video</th><th>Angka kunci</th><th>Pelajaran</th></tr></thead>
+<tbody id="best-videos"></tbody>
+</table>
+
+<h2>Insight &amp; strategi</h2>
+<div class="cols">
+  <div class="card"><h3 style="margin-top:0">Masalah utama</h3><ul id="problems"></ul></div>
+  <div class="card"><h3 style="margin-top:0">Strategi berjalan</h3><ul id="strategy"></ul></div>
+  <div class="card"><h3 style="margin-top:0">Target berikutnya</h3><ul id="targets"></ul></div>
+</div>
+
+<footer>Dashboard NarikFakta · Data snapshot diperbarui berkala oleh Remy · YouTube <a href="https://youtube.com/@narikfaktaid">@narikfaktaid</a> · Instagram <a href="https://www.instagram.com/narikfakta.id/">@narikfakta.id</a> · TikTok <a href="https://www.tiktok.com/@narikfaktaid">@narikfaktaid</a></footer>
+</div>
+
+<script>
+/* ===== DATA — perbarui objek ini saja, halaman me-render ulang ===== */
+const DATA = {
+  updated: "11 Des 2026, 19.45 WITA",
+  platforms: [
+    {
+      name: "YouTube", color: "var(--yt)", handle: "@narikfaktaid",
+      url: "https://youtube.com/@narikfaktaid",
+      big: "10", bigLabel: "subscriber",
+      stats: [
+        ["6", "video (5 lama + Gravitasi)"],
+        ["3.959", "views · baseline 28 hari"],
+        ["20,6 jam", "watch time"],
+        ["41,7%", "rata-rata persen ditonton"],
+        ["55,3%", "stayed-to-watch"],
+        ["0", "komentar (baseline)"],
+        ["94,8%", "traffic dari Shorts feed"],
+        ["93%", "audiens Indonesia"],
+        ["42,8%", "usia 13–17 tahun"]
+      ],
+      meta: "Kategori Pendidikan. Playlist “Fakta Sains 1 Menit”. Hampir semua penonton non-subscriber — tiap video harus berdiri sendiri."
+    },
+    {
+      name: "Instagram", color: "var(--ig)", handle: "@narikfakta.id",
+      url: "https://www.instagram.com/narikfakta.id/",
+      big: "0", bigLabel: "followers",
+      stats: [
+        ["8", "post / Reels"],
+        ["3.246", "Views · 30 hari"],
+        ["2.699", "Viewers · 30 hari"],
+        ["83", "Accounts engaged"],
+        ["76", "likes"],
+        ["0", "komentar"],
+        ["2", "saves"],
+        ["4", "shares"],
+        ["20", "profile visits"]
+      ],
+      meta: "Akun Kreator, kategori Pendidikan. Hampir semua views dari non-follower — jangkauan ada, alasan follow yang belum."
+    },
+    {
+      name: "TikTok", color: "var(--tt)", handle: "@narikfaktaid",
+      url: "https://www.tiktok.com/@narikfaktaid",
+      big: "1", bigLabel: "follower",
+      stats: [
+        ["18", "likes total"],
+        ["3", "video publik (2 lama + Gravitasi)"],
+        ["421", "views video terbaik"],
+        ["11", "likes video terbaik"],
+        ["1", "komentar video terbaik"],
+        ["262", "views video lama lain"],
+        ["6", "likes video lama lain"]
+      ],
+      meta: "Video terbaik “ulang tahun”. Bio sudah diselaraskan dengan YouTube & Instagram."
+    }
+  ],
+  episode: {
+    title: "Gravitasi Hilang 5 Detik, Kita Semua Melayang!",
+    lead: "Episode “Gravitasi Hilang 5 Detik” tayang 11 Des 2026 di tiga platform pada hari yang sama.",
+    note: "Perbandingan performa 24 jam pertama dijadwalkan 12 Des 2026 — dari situ terlihat platform mana yang paling cepat memberi penonton.",
+    posts: [
+      { platform: "YouTube Shorts", when: "11 Des 2026 · 17.13 WITA", url: "https://youtube.com/shorts/xeDH3KpBGcg",
+        badge: "180 penonton ±11 menit pertama", hot: true,
+        detail: "Angka awal dari laporan user. Judul penasaran, subtitle Indonesia, playlist, cover kustom, komentar pertanyaan pilihan." },
+      { platform: "Instagram Reels", when: "11 Des 2026 · sore WITA", url: "https://www.instagram.com/reel/Dgzb5nvPaHs/",
+        badge: "0 likes · 0 komentar saat cek 19.45", hot: false,
+        detail: "Caption dengan pertanyaan “tim melayang atau tim tetap di tanah”, ajakan simpan & kirim ke teman." },
+      { platform: "TikTok", when: "11 Des 2026 · 18.06 WITA", url: "https://www.tiktok.com/@narikfaktaid/video/7717985722568838408",
+        badge: "Baru tayang", hot: false,
+        detail: "Cover kustom, caption + hashtag lengkap, komentar pertama pertanyaan pilihan sudah ditambahkan." }
+    ]
+  },
+  charts: {
+    views: [
+      { label: "YouTube", value: 3959, display: "3.959", color: "var(--yt)" },
+      { label: "Instagram", value: 3246, display: "3.246", color: "var(--ig)" },
+      { label: "TikTok*", value: 421, display: "421", color: "var(--tt)" }
+    ],
+    likes: [
+      { label: "Instagram", value: 31, display: "31", color: "var(--ig)" },
+      { label: "YouTube", value: 16, display: "16", color: "var(--yt)" },
+      { label: "TikTok", value: 11, display: "11", color: "var(--tt)" }
+    ]
+  },
+  bestVideos: [
+    ["YouTube", "Bumi Berhenti Muter, Kita Terlempar!", "1.161 views · 16 likes · +4 subscriber", "Topik “bagaimana jika…” paling memuaskan penonton."],
+    ["YouTube", "Pensilmu Itu Berlian Gagal", "stayed-to-watch 62,4% (hook terbaik)", "Klaim mengejutkan di awal menahan penonton paling kuat."],
+    ["Instagram", "Ulang tahun belum selesai, sudah ulang tahun lagi", "31 likes", "Fakta waktu/astronomi yang terasa personal."],
+    ["Instagram", "Paradoks Olbers — gelapnya langit malam", "30 likes", "Fakta langit malam bekerja baik di Reels."],
+    ["TikTok", "Bayangin ulang tahun belum selesai dah ganti tahun lagi", "421 views · 11 likes · 1 komentar", "Topik yang sama menang juga di TikTok."]
+  ],
+  problems: [
+    "0 komentar di semua platform pada baseline — tidak ada pemicu interaksi.",
+    "Video lama terlalu panjang dibanding rata-rata waktu tonton.",
+    "Views menjangkau non-follower, tapi belum berubah jadi follower/subscriber.",
+    "Video YouTube lama terjebak di kolam uji ±1,1–1,4 ribu views."
+  ],
+  strategy: [
+    "Hook klaim mengejutkan dalam 2 detik pertama.",
+    "Dialog Bang Fakta & Kak Kiran nyambung, tempo nyaman, intonasi hidup.",
+    "Pertanyaan pilihan di akhir video + caption untuk memancing komentar.",
+    "1 video per hari, tayang 16.00–17.00 WITA, cross-post 3 platform.",
+    "Judul penasaran, bukan tumpukan hashtag."
+  ],
+  targets: [
+    "Komentar pertama di episode Gravitasi (salah satu platform).",
+    "Follower Instagram pertama dan follower TikTok berikutnya.",
+    "Tembus kolam uji YouTube di atas 1,4 ribu views.",
+    "Bandingkan 24 jam pertama Gravitasi di 3 platform pada 12 Des 2026."
+  ]
+};
+/* ===== render ===== */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+document.getElementById("updated").textContent = DATA.updated;
+document.getElementById("platforms").innerHTML = DATA.platforms.map(p => `
+  <article class="card">
+    <div class="top"><span class="plat"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span>
+    <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.handle)} ↗</a></div>
+    <div class="big">${esc(p.big)} <small>${esc(p.bigLabel)}</small></div>
+    <div class="stats">${p.stats.map(s=>`<div class="stat"><b>${esc(s[0])}</b><span>${esc(s[1])}</span></div>`).join("")}</div>
+    <p class="meta">${esc(p.meta)}</p>
+  </article>`).join("");
+document.getElementById("episode-lead").textContent = DATA.episode.lead;
+document.getElementById("episode-note").textContent = DATA.episode.note;
+document.getElementById("episode").innerHTML = DATA.episode.posts.map(p => `
+  <article class="card episode">
+    <div class="top"><span class="plat">${esc(p.platform)}</span><span class="badge${p.hot?" hot":""}">${esc(p.badge)}</span></div>
+    <p class="when">${esc(p.when)}</p>
+    <p>${esc(p.detail)}</p>
+    <a href="${esc(p.url)}" target="_blank" rel="noopener">Tonton videonya ↗</a>
+  </article>`).join("");
+function chart(id, rows){
+  const max = Math.max(...rows.map(r=>r.value));
+  document.getElementById(id).innerHTML = rows.map(r => `
+    <div class="bar-row"><span class="bar-label">${esc(r.label)}</span>
+    <div class="track"><div class="fill" style="width:${Math.max(2, r.value/max*100)}%;background:${r.color}"></div></div>
+    <span class="bar-val">${esc(r.display)}</span></div>`).join("");
+}
+chart("chart-views", DATA.charts.views);
+chart("chart-likes", DATA.charts.likes);
+document.getElementById("best-videos").innerHTML = DATA.bestVideos.map(r =>
+  `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="num">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join("");
+for (const [id, items] of [["problems",DATA.problems],["strategy",DATA.strategy],["targets",DATA.targets]])
+  document.getElementById(id).innerHTML = items.map(i=>`<li>${esc(i)}</li>`).join("");
+</script>
+</body>
+</html>
