@@ -25,6 +25,13 @@
   #title h1{font-size:24px;font-weight:900;line-height:1.05}
   #title p{font-size:12.5px;opacity:.85;margin-top:3px}
   #aiStatus{position:absolute;top:108px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
+  #queueBar{position:absolute;top:142px;left:18px;z-index:6;max-width:64%;display:none;flex-direction:column;gap:5px}
+  #queueBar.show{display:flex}
+  #queueBar .qTitle{font-size:11px;font-weight:800;letter-spacing:.4px;background:rgba(0,0,0,.34);padding:3px 10px;border-radius:999px;width:fit-content;backdrop-filter:blur(4px)}
+  .qChip{background:rgba(20,16,48,.62);border:1px solid rgba(126,240,212,.35);backdrop-filter:blur(5px);padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:cmtIn .3s cubic-bezier(.34,1.4,.64,1)}
+  .qChip b{color:#7ef0d4}.qChip.prio{border-color:rgba(255,209,102,.65)}.qChip.prio b{color:#ffd166}
+  .qChip.next{background:rgba(37,199,217,.4);border-color:rgba(255,255,255,.55)}
+  .cmt.skipped{opacity:.55}.cmt .skipTag{color:#ffd166;font-size:11px;font-weight:800}
   #viewerCount{position:absolute;top:74px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;backdrop-filter:blur(4px)}
   /* ---------- REMY ---------- */
   #remyBox{position:absolute;left:50%;bottom:15%;width:74%;transform:translateX(-50%);z-index:4}
@@ -96,6 +103,7 @@
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
+  <div id="queueBar"></div>
 
   <div id="speech"></div>
   <div id="banner"><div class="big"></div><div class="sub"></div></div>
@@ -163,6 +171,7 @@
     <button data-sim="follow">➕ Follow baru</button>
     <button data-sim="likes">❤️ Banjir like</button>
   </div>
+  <button data-sim="burst5">💬💬 5 komentar sekaligus (uji antrean)</button>
   <button data-sim="party">🎉 Mode ramai (semua sekaligus)</button>
   <label><input type="checkbox" id="ttsToggle" checked> Suara Remy</label>
   <div id="log"></div>
@@ -248,41 +257,103 @@ function setAiStatus(aktif){
   const el=document.querySelector('#aiStatus');
   if(el)el.textContent=aktif?'🤖 AI: aktif':'🤖 AI: belum tersambung';
 }
-let aiQueue=Promise.resolve();
-function aiReply(payload,fallbackClip,fallbackSay,allowGenericClip){
-  /* Antrekan balasan AI supaya teks+suara tidak saling menimpa saat ramai. */
-  aiQueue=aiQueue.then(()=>aiReplyNow(payload,fallbackClip,fallbackSay,allowGenericClip))
-    .catch(()=>{});
-  return aiQueue;
+/* ---------- antrean balasan: visual dulu, AI di latar ----------
+   Komentar langsung tampil + masuk antrean visual; Remy bereaksi
+   visual seketika. Balasan AI disiapkan di latar berurutan (satu
+   prefetch selagi Remy bicara) lalu diucapkan tanpa jeda diam.
+   Gift/follow masuk jalur prioritas di depan antrean komentar. */
+const MAX_QUEUE=8;
+const replyQueue=[];      /* menunggu giliran bicara */
+let speakingItem=null;    /* sedang diucapkan */
+let queueSeq=0;
+const queueBarEl=document.querySelector('#queueBar');
+function renderQueue(){
+  if(!queueBarEl)return;
+  const shown=[...(speakingItem&&speakingItem.state==='preparing'?[speakingItem]:[]),...replyQueue];
+  if(!shown.length){queueBarEl.classList.remove('show');queueBarEl.innerHTML='';return;}
+  queueBarEl.classList.add('show');
+  queueBarEl.innerHTML='<div class="qTitle">💬 Antrean dibalas Remy</div>'+
+    shown.map((it,i)=>'<div class="qChip'+(it.priority?' prio':'')+(i===0?' next':'')+'">'+
+      (it.kind==='gift'?'🎁 ':it.kind==='follow'?'❤️ ':'')+'<b>@'+esc(it.user)+'</b>'+
+      (it.merged>1?' ×'+it.merged:'')+'</div>').join('');
 }
-async function aiReplyNow(payload,fallbackClip,fallbackSay,allowGenericClip){
-  say('Remy lagi mikir… 💭',30000);
-  try{
-    const ctrl=new AbortController();
-    const timer=setTimeout(()=>ctrl.abort(),30000);
-    const r=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(payload),signal:ctrl.signal});
-    clearTimeout(timer);
-    const data=await r.json().catch(()=>null);
-    if(data&&data.ok&&data.text){
-      setAiStatus(true);
-      const el=document.querySelector('#aiStatus');
-      if(el&&data.ttsStatus)el.textContent='🤖 AI: aktif • suara '+
-        (data.ttsStatus==='failed'?'gagal':data.ttsStatus);
-      const dur=data.audioDurationSec?Math.ceil(data.audioDurationSec*1000)+1200:7000;
-      say(data.text,dur);
-      if(data.audioBase64)playDataAudio(data.audioBase64,data.audioMime);
-      else if(allowGenericClip&&fallbackClip)playClip(fallbackClip);
-      /* Tanpa audio AI untuk komentar: diam saja. Klip generik isinya
-         tidak sesuai teks balasan, jadi tidak boleh diputar. */
-      if(typeof log==='function')log('AI '+(data.ttsStatus||'?')+' '+(data.ttsModel||'')+
-        ' total '+(data.totalMs||'?')+'ms');
-      return;
-    }
-    setAiStatus(false);
-  }catch(e){setAiStatus(false);}
-  fallbackSay(); /* endpoint gagal/timeout/belum dikonfigurasi: teks+klip Piper lama */
+function fetchReply(item){
+  if(item.fetchPromise)return item.fetchPromise;
+  item.fetchPromise=(async()=>{
+    try{
+      const ctrl=new AbortController();
+      const timer=setTimeout(()=>ctrl.abort(),30000);
+      const r=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(item.payload),signal:ctrl.signal});
+      clearTimeout(timer);
+      const data=await r.json().catch(()=>null);
+      if(data&&data.ok&&data.text){setAiStatus(true);
+        const el=document.querySelector('#aiStatus');
+        if(el&&data.ttsStatus)el.textContent='🤖 AI: aktif • suara '+
+          (data.ttsStatus==='failed'?'gagal':data.ttsStatus);
+        if(typeof log==='function')log('AI '+(data.ttsStatus||'?')+' '+(data.ttsModel||'')+
+          ' total '+(data.totalMs||'?')+'ms');
+        return data;}
+      setAiStatus(false);return null;
+    }catch(e){setAiStatus(false);return null;}
+  })();
+  return item.fetchPromise;
 }
+const waitMs=ms=>new Promise(r=>setTimeout(r,ms));
+async function pumpQueue(){
+  if(speakingItem||!replyQueue.length)return;
+  const item=replyQueue.shift();
+  speakingItem=item;item.state='preparing';renderQueue();
+  const data=await fetchReply(item);
+  item.state='speaking';renderQueue();
+  /* prefetch balasan berikutnya selagi Remy bicara yang ini */
+  if(replyQueue.length)fetchReply(replyQueue[0]);
+  let dur=3200;
+  if(data){
+    dur=data.audioDurationSec?Math.ceil(data.audioDurationSec*1000)+600:5200;
+    say(data.text,dur);
+    if(data.audioBase64)playDataAudio(data.audioBase64,data.audioMime);
+    else if(item.allowGenericClip&&item.fallbackClip)playClip(item.fallbackClip);
+    /* komentar tanpa audio AI: diam saja, jangan klip generik */
+  }else{
+    dur=item.fallbackSay()||3600; /* endpoint gagal: teks+klip Piper lama */
+  }
+  await waitMs(Math.max(1400,Math.min(dur,30000)));
+  speakingItem=null;renderQueue();
+  pumpQueue();
+}
+function enqueueReply(kind,user,payload,fallbackClip,fallbackSay,allowGenericClip,commentEl){
+  const priority=(kind==='gift'||kind==='follow');
+  if(kind==='comment'){
+    /* user sama yang masih antre: gabung, jangan spam antrean */
+    const dup=replyQueue.find(it=>it.kind==='comment'&&it.user===user);
+    if(dup){dup.payload.comment=(dup.payload.comment+' / '+(payload.comment||'')).slice(0,200);
+      dup.merged=(dup.merged||1)+1;renderQueue();
+      if(typeof log==='function')log('antrean digabung @'+user);
+      return true;}
+    const waiting=replyQueue.filter(it=>it.kind==='comment').length;
+    if(waiting>=MAX_QUEUE){
+      if(commentEl){commentEl.classList.add('skipped');
+        commentEl.innerHTML+=' <span class="skipTag">• antrean penuh</span>';}
+      if(typeof log==='function')log('antrean penuh, @'+user+' tidak dijawab AI');
+      return false;}
+  }
+  const item={id:++queueSeq,kind,user,payload,fallbackClip,fallbackSay,
+    allowGenericClip:!!allowGenericClip,priority,merged:1,fetchPromise:null};
+  if(priority){
+    let i=0;while(i<replyQueue.length&&replyQueue[i].priority)i++;
+    replyQueue.splice(i,0,item);
+  }else replyQueue.push(item);
+  renderQueue();pumpQueue();
+  return true;
+}
+/* idle ceria saat antrean kosong: gerakan saja, tanpa suara/teks */
+setInterval(()=>{
+  if(!replyQueue.length&&!speakingItem&&!speechEl.classList.contains('show')){
+    look(Math.random()<.5?'left':'right');
+    express(Math.random()<.5?'wave':'happy',1500);
+  }
+},18000);
 
 /* ---------- reaksi dasar ---------- */
 let speechTimer=null,exprTimer=null;
@@ -315,6 +386,7 @@ function addComment(user,text,cls){
   d.innerHTML='<b>@'+esc(user)+'</b> '+esc(text);
   commentsEl.appendChild(d);
   while(commentsEl.children.length>7)commentsEl.firstChild.remove();
+  return d;
 }
 function hearts(n,big){
   for(let i=0;i<n;i++)setTimeout(()=>{
@@ -353,23 +425,25 @@ function handleEvent(ev){
   log(ev.type+' @'+user);
   switch(ev.type){
     case 'comment':{
-      addComment(user,ev.text||'');
+      const cEl=addComment(user,ev.text||'');
+      /* reaksi visual seketika, tanpa suara generik */
       look(Math.random()<.5?'left':'right');
       if(/\bfakta\b/i.test(ev.text||'')){
-        express('surprised',900);
-        setTimeout(()=>{express('happy',2600);const fi=Math.floor(Math.random()*FAKTA.length);
-          aiReply({user,comment:ev.text||'',type:'comment'},'fakta'+fi,
-            ()=>say('Fakta buat @'+user+': '+FAKTA[fi],6200,'fakta'+fi));},650);
+        express('surprised',900);setTimeout(()=>express('happy',1800),650);
+        const fi=Math.floor(Math.random()*FAKTA.length);
+        enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment'},'fakta'+fi,
+          ()=>{say('Fakta buat @'+user+': '+FAKTA[fi],6200,'fakta'+fi);return 6200;},false,cEl);
       }else if(/halo|hai|hello|hi\b/i.test(ev.text||'')){
         express('wave',2200);express('happy',2200);
         const gi=Math.floor(Math.random()*GREET.length);
-        aiReply({user,comment:ev.text||'',type:'comment'},'greet'+(gi+1),
-          ()=>say(GREET[gi].replace('{u}',user),3200,'greet'+(gi+1)));
+        enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment'},'greet'+(gi+1),
+          ()=>{say(GREET[gi].replace('{u}',user),3200,'greet'+(gi+1));return 3200;},false,cEl);
       }else{
         express('happy',1600);
         const ci=1+Math.floor(Math.random()*3);
         const fb=['@'+user+' bilang: “'+(ev.text||'')+'” — menarik!','Ooh, kata @'+user+': “'+(ev.text||'')+'”. Setuju nggak, semua?','Makasih komentarnya, @'+user+'! 💬'][ci-1];
-        aiReply({user,comment:ev.text||'',type:'comment'},'comment'+ci,()=>say(fb,3600,'comment'+ci));
+        enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment'},'comment'+ci,
+          ()=>{say(fb,3600,'comment'+ci);return 3600;},false,cEl);
       }
       break;}
     case 'gift':{
@@ -380,16 +454,16 @@ function handleEvent(ev){
       confetti(big?260:90);hearts(big?16:7,big);
       banner('Makasih @'+user+'! 🎁',(ev.gift||'Gift')+' x'+n+(big?' — WAH, BESAR BANGET! 🦁':''),big?4600:3400);
       const gclip=(big?'gift_big':'gift_small')+(1+Math.floor(Math.random()*2));
-      aiReply({user,type:'gift',gift:ev.gift||'gift',count:n},gclip,
-        ()=>say(big?'Waaah! Makasih banyak @'+user+'! Kamu luar biasa!':'Makasih gift-nya, @'+user+'! 🥰',4600,gclip),true);
+      enqueueReply('gift',user,{user,type:'gift',gift:ev.gift||'gift',count:n},gclip,
+        ()=>{say(big?'Waaah! Makasih banyak @'+user+'! Kamu luar biasa!':'Makasih gift-nya, @'+user+'! 🥰',4600,gclip);return 4600;},true);
       break;}
     case 'follow':{
       addComment(user,'mulai mengikuti ❤️','followC');
       express('wave',2400);express('happy',2400);hearts(10);
       banner('Selamat datang @'+user+'!','makasih sudah follow 🎉',3000);
       const fclip='follow'+(1+Math.floor(Math.random()*2));
-      aiReply({user,type:'follow'},fclip,
-        ()=>say('Yeay, @'+user+' follow! Selamat datang di keluarga Remy!',4000,fclip),true);
+      enqueueReply('follow',user,{user,type:'follow'},fclip,
+        ()=>{say('Yeay, @'+user+' follow! Selamat datang di keluarga Remy!',4000,fclip);return 4000;},true);
       bumpViewers(1);
       break;}
     case 'like':{
@@ -411,7 +485,9 @@ window.RemyLive={
   gift:(user,gift,count,value)=>handleEvent({type:'gift',user,gift,count,value}),
   follow:user=>handleEvent({type:'follow',user}),
   like:(user,count)=>handleEvent({type:'like',user,count}),
-  setTTS:on=>{ttsOn=!!on;if(!on)stopAudio();}
+  setTTS:on=>{ttsOn=!!on;if(!on)stopAudio();},
+  _queueState:()=>({speaking:speakingItem?speakingItem.user:null,
+    waiting:replyQueue.map(it=>({user:it.user,kind:it.kind,priority:it.priority}))})
 };
 /* event dari luar (mis. listener TikTok di proses lain) via postMessage */
 addEventListener('message',e=>{if(e.data&&e.data.remyLive)handleEvent(e.data.remyLive);});
@@ -428,6 +504,8 @@ const sim={
   giftBig:()=>{const[g,v]=rnd(GIFTS_BIG);RemyLive.gift(rnd(NAMES),g,1,v);},
   follow:()=>RemyLive.follow(rnd(NAMES)),
   likes:()=>{for(let i=0;i<14;i++)setTimeout(()=>RemyLive.like(rnd(NAMES),3),i*160);},
+  burst5:()=>{const names=[...NAMES].sort(()=>Math.random()-.5).slice(0,5);
+    names.forEach((n,i)=>setTimeout(()=>RemyLive.comment(n,rnd(CHATS)),i*140));},
   party:()=>{sim.comment();setTimeout(sim.fakta,900);setTimeout(sim.follow,1900);
              setTimeout(sim.likes,2400);setTimeout(sim.giftSmall,3400);setTimeout(sim.giftBig,5200);}
 };
