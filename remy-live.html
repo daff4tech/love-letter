@@ -76,6 +76,17 @@
   .heart{position:absolute;bottom:0;font-size:27px;animation:rise 2.6s ease-out forwards;text-shadow:0 2px 8px rgba(0,0,0,.4)}
   @keyframes rise{0%{transform:translateY(0) scale(.6) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(-330px) scale(1.25) rotate(16deg);opacity:0}}
   #fx{position:absolute;inset:0;z-index:9;pointer-events:none}
+  #songBar{position:absolute;left:14px;right:86px;bottom:calc(27% + 26px);z-index:6;display:none;background:rgba(10,8,28,.62);backdrop-filter:blur(6px);border:1px solid rgba(255,209,102,.4);border-radius:16px;padding:9px 13px}
+  #songBar.show{display:block}
+  #songBar .now{font-size:14px;font-weight:800;line-height:1.3}
+  #songBar .now b{color:#ffd166}
+  #songBar .prog{height:5px;background:rgba(255,255,255,.18);border-radius:99px;margin:7px 0 5px;overflow:hidden}
+  #songBar .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd166,#fe2c55);border-radius:99px;transition:width .3s linear}
+  #songBar .next{font-size:12px;opacity:.92;line-height:1.55}
+  #songBar .next .up{color:#7ef0d4;font-weight:800}
+  #songBar .note{font-size:10.5px;opacity:.6;margin-top:2px}
+  #boostToast{position:absolute;left:50%;top:34%;transform:translateX(-50%) translateY(14px) scale(.85);z-index:10;background:linear-gradient(90deg,#25c7d9,#7ef0d4);color:#06222b;font-weight:900;font-size:19px;padding:10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.34,1.8,.64,1);box-shadow:0 10px 34px rgba(0,0,0,.45);white-space:nowrap}
+  #boostToast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
   #hint{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:11px;opacity:.55;z-index:5}
   /* ---------- SIM PANEL ---------- */
   #panel{width:min(330px,94vw);background:#151a30;border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:18px;flex:none}
@@ -99,11 +110,13 @@
   <div id="floor"></div>
   <header>
     <div id="liveBadge"><i></i>LIVE</div>
-    <div id="title"><h1>LIVE bareng Remy</h1><p>ngobrol • fakta seru • request kata kunci “fakta”</p></div>
+    <div id="title"><h1>LIVE bareng Remy</h1><p>ngobrol • fakta seru • request lagu: *lagu &lt;judul&gt;</p></div>
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
   <div id="queueBar"></div>
+  <div id="songBar"></div>
+  <div id="boostToast"></div>
 
   <div id="speech"></div>
   <div id="banner"><div class="big"></div><div class="sub"></div></div>
@@ -155,7 +168,7 @@
   <div id="comments"></div>
   <div id="heartCol"></div>
   <canvas id="fx"></canvas>
-  <div id="hint">prototipe • ketik “fakta” di komentar untuk fakta acak</div>
+  <div id="hint">prototipe • “fakta” = fakta acak • “*lagu &lt;judul&gt;” = request lagu (preview ±30 dtk)</div>
 </div></div>
 
 <aside id="panel">
@@ -170,6 +183,10 @@
   <div class="row">
     <button data-sim="follow">➕ Follow baru</button>
     <button data-sim="likes">❤️ Banjir like</button>
+  </div>
+  <div class="row">
+    <button data-sim="lagu">🎵 Komentar *lagu acak</button>
+    <button data-sim="giftRequester">⬆️ Gift dari requester lagu</button>
   </div>
   <button data-sim="burst5">💬💬 5 komentar sekaligus (uji antrean)</button>
   <button data-sim="party">🎉 Mode ramai (semua sekaligus)</button>
@@ -417,6 +434,92 @@ function fxTick(){
   if(parts.length)requestAnimationFrame(fxTick);else{fxRun=false;ctx.clearRect(0,0,fx.width,fx.height);}
 }
 
+
+/* ---------- request lagu: "*lagu <judul>" ----------
+   Sumber: iTunes Search API (gratis, tanpa key) -> preview resmi
+   ±30 detik, BUKAN lagu penuh. Lagu yang sedang terputar selalu
+   diselesaikan dulu; berikutnya diputar otomatis. Gift dari akun
+   yang punya request di antrean memajukan request-nya 1 posisi. */
+const songQueue=[];let nowPlaying=null;
+const musicAudio=new Audio();musicAudio.preload='auto';musicAudio.volume=.85;
+const songBarEl=document.querySelector('#songBar');
+const boostEl=document.querySelector('#boostToast');
+let boostTimer=null;
+function boostToast(msg){
+  if(!boostEl)return;boostEl.textContent=msg;boostEl.classList.add('show');
+  clearTimeout(boostTimer);boostTimer=setTimeout(()=>boostEl.classList.remove('show'),2600);
+}
+function renderSongBar(){
+  if(!songBarEl)return;
+  if(!nowPlaying&&!songQueue.length){songBarEl.classList.remove('show');songBarEl.innerHTML='';return;}
+  songBarEl.classList.add('show');
+  const pct=nowPlaying&&musicAudio.duration?Math.min(100,musicAudio.currentTime/musicAudio.duration*100):0;
+  songBarEl.innerHTML=
+    (nowPlaying?'<div class="now">🎵 Sedang diputar: <b>'+esc(nowPlaying.title)+'</b>'+
+      (nowPlaying.artist?' — '+esc(nowPlaying.artist):'')+'<br>request @'+esc(nowPlaying.user)+'</div>'+
+      '<div class="prog"><i style="width:'+pct+'%"></i></div>':'')+
+    (songQueue.length?'<div class="next">Antrean lagu: '+songQueue.map((q,i)=>
+      (i+1)+'. '+esc(q.title)+' (@'+esc(q.user)+')'+(q.boosted?' <span class="up">⬆️</span>':'')).join(' • ')+'</div>':'')+
+    '<div class="note">preview resmi iTunes ±30 detik</div>';
+}
+function playNextSong(){
+  if(nowPlaying||!songQueue.length){renderSongBar();return;}
+  nowPlaying=songQueue.shift();nowPlaying.boosted=false;
+  musicAudio.src=nowPlaying.previewUrl;
+  const p=musicAudio.play();if(p&&p.catch)p.catch(()=>{log('musik gagal diputar (autoplay?)');});
+  log('▶️ lagu: '+nowPlaying.title+' request @'+nowPlaying.user);
+  renderSongBar();
+}
+musicAudio.addEventListener('ended',()=>{nowPlaying=null;renderSongBar();playNextSong();});
+musicAudio.addEventListener('error',()=>{if(nowPlaying){nowPlaying=null;renderSongBar();playNextSong();}});
+/* ducking + progress: volume turun saat Remy bicara */
+setInterval(()=>{
+  const talking=!!curAudio||(speakingItem&&speakingItem.state==='speaking');
+  const target=talking?.14:.85;
+  musicAudio.volume+=(target-musicAudio.volume)*.35;
+  if(nowPlaying)renderSongBar();
+},220);
+async function searchSong(title){
+  const url='https://itunes.apple.com/search?term='+encodeURIComponent(title)+
+    '&entity=song&limit=5&country=ID';
+  const r=await fetch(url);if(!r.ok)throw new Error('itunes '+r.status);
+  const d=await r.json();
+  const hit=(d.results||[]).find(x=>x.previewUrl);
+  return hit?{title:hit.trackName,artist:hit.artistName,previewUrl:hit.previewUrl}:null;
+}
+async function requestSong(user,title,commentEl){
+  express('surprised',900);setTimeout(()=>express('happy',1800),650);
+  let found=null;
+  try{found=await searchSong(title);}catch(e){found=null;}
+  if(!found){
+    enqueueReply('comment',user,
+      {user,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
+      null,()=>{say('Yah, lagu “'+title+'” nggak ketemu, @'+user+' 😢 Coba judul lain ya!',4200);return 4200;},false,commentEl);
+    log('lagu tidak ketemu: '+title);return false;
+  }
+  const item={user,title:found.title,artist:found.artist,previewUrl:found.previewUrl,boosted:false};
+  songQueue.push(item);
+  const pos=nowPlaying?songQueue.length:0; /* 0 = langsung diputar */
+  renderSongBar();playNextSong();
+  const posTxt=pos===0?'langsung kuputar sekarang':'masuk antrean nomor '+pos;
+  enqueueReply('comment',user,
+    {user,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
+    null,()=>{say('Siap @'+user+'! 🎵 “'+found.title+'” '+posTxt+'!',4200);return 4200;},false,commentEl);
+  log('request lagu @'+user+': '+found.title+' posisi '+(pos===0?'putar':pos));
+  return true;
+}
+/* gift dari requester: request-nya maju 1 posisi */
+function giftBoost(user){
+  const i=songQueue.findIndex(q=>q.user===user);
+  if(i<0)return false;
+  if(i===0){boostToast('🎵 Request @'+user+' sudah berikutnya!');renderSongBar();return true;}
+  const [item]=songQueue.splice(i,1);item.boosted=true;
+  songQueue.splice(i-1,0,item);
+  boostToast('⬆️ Request @'+user+' maju ke nomor '+(i)+'!');
+  log('⬆️ request @'+user+' maju: posisi '+(i+1)+' -> '+i);
+  renderSongBar();return true;
+}
+
 /* ---------- RENDERER: event -> reaksi ---------- */
 const GREET=['Halo @{u}! 👋 Senang kamu mampir!','Hai @{u}! Makasih udah nonton!','@{u} datang! Halo halo! 🎉'];
 let lastLike=0,likeCount=0;
@@ -428,7 +531,10 @@ function handleEvent(ev){
       const cEl=addComment(user,ev.text||'');
       /* reaksi visual seketika, tanpa suara generik */
       look(Math.random()<.5?'left':'right');
-      if(/\bfakta\b/i.test(ev.text||'')){
+      const songMatch=/^\s*\*lagu\s*:?\s*(.+)$/i.exec(ev.text||'');
+      if(songMatch){
+        requestSong(user,songMatch[1].trim().slice(0,80),cEl);
+      }else if(/\bfakta\b/i.test(ev.text||'')){
         express('surprised',900);setTimeout(()=>express('happy',1800),650);
         const fi=Math.floor(Math.random()*FAKTA.length);
         enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment'},'fakta'+fi,
@@ -453,6 +559,7 @@ function handleEvent(ev){
       if(big)setTimeout(jump,650);
       confetti(big?260:90);hearts(big?16:7,big);
       banner('Makasih @'+user+'! 🎁',(ev.gift||'Gift')+' x'+n+(big?' — WAH, BESAR BANGET! 🦁':''),big?4600:3400);
+      giftBoost(user);
       const gclip=(big?'gift_big':'gift_small')+(1+Math.floor(Math.random()*2));
       enqueueReply('gift',user,{user,type:'gift',gift:ev.gift||'gift',count:n},gclip,
         ()=>{say(big?'Waaah! Makasih banyak @'+user+'! Kamu luar biasa!':'Makasih gift-nya, @'+user+'! 🥰',4600,gclip);return 4600;},true);
@@ -486,6 +593,9 @@ window.RemyLive={
   follow:user=>handleEvent({type:'follow',user}),
   like:(user,count)=>handleEvent({type:'like',user,count}),
   setTTS:on=>{ttsOn=!!on;if(!on)stopAudio();},
+  requestSong:(user,title)=>requestSong(user,title),
+  _songState:()=>({nowPlaying:nowPlaying?{title:nowPlaying.title,user:nowPlaying.user}:null,
+    queue:songQueue.map(q=>({title:q.title,user:q.user})),volume:musicAudio.volume}),
   _queueState:()=>({speaking:speakingItem?speakingItem.user:null,
     waiting:replyQueue.map(it=>({user:it.user,kind:it.kind,priority:it.priority}))})
 };
@@ -495,6 +605,7 @@ addEventListener('message',e=>{if(e.data&&e.data.remyLive)handleEvent(e.data.rem
 /* ---------- SUMBER EVENT: simulasi ---------- */
 const NAMES=['sinta','bimo.pras','dewi_ayu','rizkyy','putri.m','agus88','nabila','fajar.n','intan','yoga_pratama','luna','dimas'];
 const CHATS=['halo Remy!','seru banget livenya','Remy lucu banget 😭','dari Makassar nih!','lagi nunggu fakta berikutnya','salam buat Bang Fakta!','kapan episode baru?','nonton sambil ngemil 🍿','hai hai hai','semangat Remy!','baru pertama kali mampir','gemas banget karakternya'];
+const SONG_TITLES=['Shape of You','Perfect Ed Sheeran','Hati-Hati di Jalan Tulus','Monokrom Tulus','Photograph Ed Sheeran','Sisa Rasa Mahalini','Komang Raim Laode','As It Was Harry Styles'];
 const GIFTS_SMALL=[['Mawar',1],['Es Krim',5],['Hati',10],['Kopi',20]];
 const GIFTS_BIG=[['Singa',500],['Roket',1000],['Istana',2000]];
 const sim={
@@ -504,6 +615,14 @@ const sim={
   giftBig:()=>{const[g,v]=rnd(GIFTS_BIG);RemyLive.gift(rnd(NAMES),g,1,v);},
   follow:()=>RemyLive.follow(rnd(NAMES)),
   likes:()=>{for(let i=0;i<14;i++)setTimeout(()=>RemyLive.like(rnd(NAMES),3),i*160);},
+  lagu:()=>RemyLive.comment(rnd(NAMES),'*lagu '+rnd(SONG_TITLES)),
+  giftRequester:()=>{
+    /* gift dari requester antrean lagu (utamakan yang posisinya >=2 biar majunya terlihat) */
+    const st=RemyLive._songState();
+    const target=st.queue.length>1?st.queue[st.queue.length-1]:(st.queue[0]||null);
+    const [g,v]=rnd(GIFTS_SMALL);
+    RemyLive.gift(target?target.user:rnd(NAMES),g,1,v);
+  },
   burst5:()=>{const names=[...NAMES].sort(()=>Math.random()-.5).slice(0,5);
     names.forEach((n,i)=>setTimeout(()=>RemyLive.comment(n,rnd(CHATS)),i*140));},
   party:()=>{sim.comment();setTimeout(sim.fakta,900);setTimeout(sim.follow,1900);
