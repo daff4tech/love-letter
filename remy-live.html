@@ -131,6 +131,17 @@
   body.no-panel #viewerBox{display:none}
   #hideBtn{position:fixed;right:14px;bottom:14px;z-index:50;background:rgba(35,42,74,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:9px 15px;font-weight:700;cursor:pointer;font-size:13px}
   body.no-panel #panel{display:none}
+
+  /* ---------- MODE LIVE (LIVE Studio di PC user) ---------- */
+  body.live{padding:0;gap:0;background:#000}
+  body.live #panel,body.live #viewerBox,body.live #hideBtn{display:none!important}
+  body.live #stageCol{width:100vw}
+  body.live #stageWrap{width:min(100vw,56.25vh);height:min(177.78vw,100vh);max-height:100vh;margin:0 auto;border-radius:0;box-shadow:none}
+  #soundGate{position:fixed;inset:0;z-index:100;background:rgba(5,6,18,.72);display:none;align-items:center;justify-content:center;text-align:center;cursor:pointer}
+  #soundGate.show{display:flex}
+  #soundGate .box{background:#151a30;border:2px solid #fe2c55;border-radius:22px;padding:28px 34px;max-width:88vw}
+  #soundGate .big{font-size:26px;font-weight:900;margin-bottom:8px}
+  #soundGate .small{font-size:15px;opacity:.85;line-height:1.5}
   @media(max-width:820px){body{flex-direction:column}#stageCol{width:min(430px,94vw)}#viewerBox{position:sticky;bottom:8px;z-index:60}}
 </style>
 </head>
@@ -722,6 +733,48 @@ function log(m){const el=$('#log');el.innerHTML='• '+esc(m)+'<br>'+el.innerHTM
 setTimeout(()=>{express('wave',2600);say('Halo semua! Aku Remy 👋 Ketik “fakta” di komentar, nanti kubacakan fakta seru!',5600,'intro');},600);
 if(new URLSearchParams(location.search).has('demo'))setTimeout(sim.party,1600);
 if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
+/* ---------- MODE LIVE: relay event penonton asli (ntfy.sh SSE) ----------
+   URL: ?panel=0&live=1&relay=<topik-rahasia>
+   Topik adalah rahasia bersama: siapa pun yang tahu bisa menyuntik
+   event palsu, jadi URL ini jangan dibagikan publik. Halaman hanya
+   menerima format event yang valid. */
+(function(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('live')!=='1')return;
+  document.body.classList.add('live','no-panel');
+  const gate=document.getElementById('soundGate');
+  gate.classList.add('show');
+  gate.addEventListener('click',()=>{
+    gate.classList.remove('show');
+    try{const a=new Audio();a.play().catch(()=>{});}catch(e){}
+    if(musicAudio&&nowPlaying)musicAudio.play().catch(()=>{});
+    log('suara diaktifkan');
+  },{once:true});
+  const topic=(q.get('relay')||'').trim();
+  if(!/^[A-Za-z0-9_-]{16,80}$/.test(topic)){log('relay: topik tidak valid');return;}
+  const VALID=['comment','gift','follow','like','join'];
+  function validEvent(ev){
+    return ev&&typeof ev==='object'&&VALID.includes(ev.type)
+      &&typeof ev.user==='string'&&ev.user.length>0&&ev.user.length<=40
+      &&(ev.text===undefined||(typeof ev.text==='string'&&ev.text.length<=300));
+  }
+  function connect(){
+    const es=new EventSource('https://ntfy.sh/'+encodeURIComponent(topic)+'/sse');
+    es.onmessage=m=>{
+      try{
+        const outer=JSON.parse(m.data);
+        const ev=JSON.parse(outer.message);
+        if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);}
+        else log('relay: event tidak valid diabaikan');
+      }catch(e){log('relay: pesan tidak valid diabaikan');}
+    };
+    es.onerror=()=>{log('relay: koneksi terputus, menyambung ulang…');};
+  }
+  connect();
+  log('mode live: berlangganan relay event');
+})();
+
 </script>
+<div id="soundGate"><div class="box"><div class="big">🔊 Klik sekali untuk mengaktifkan suara Remy</div><div class="small">Setelah diklik, suara + musik Remy aktif dan halaman ini siap jadi sumber tampilan LIVE Studio.</div></div></div>
 </body>
 </html>
