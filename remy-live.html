@@ -248,24 +248,40 @@ function setAiStatus(aktif){
   const el=document.querySelector('#aiStatus');
   if(el)el.textContent=aktif?'🤖 AI: aktif':'🤖 AI: belum tersambung';
 }
-async function aiReply(payload,fallbackClip,fallbackSay){
+let aiQueue=Promise.resolve();
+function aiReply(payload,fallbackClip,fallbackSay,allowGenericClip){
+  /* Antrekan balasan AI supaya teks+suara tidak saling menimpa saat ramai. */
+  aiQueue=aiQueue.then(()=>aiReplyNow(payload,fallbackClip,fallbackSay,allowGenericClip))
+    .catch(()=>{});
+  return aiQueue;
+}
+async function aiReplyNow(payload,fallbackClip,fallbackSay,allowGenericClip){
+  say('Remy lagi mikir… 💭',30000);
   try{
     const ctrl=new AbortController();
-    const timer=setTimeout(()=>ctrl.abort(),6000);
+    const timer=setTimeout(()=>ctrl.abort(),30000);
     const r=await fetch(AI_API,{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload),signal:ctrl.signal});
     clearTimeout(timer);
     const data=await r.json().catch(()=>null);
     if(data&&data.ok&&data.text){
       setAiStatus(true);
-      say(data.text,7000);
+      const el=document.querySelector('#aiStatus');
+      if(el&&data.ttsStatus)el.textContent='🤖 AI: aktif • suara '+
+        (data.ttsStatus==='failed'?'gagal':data.ttsStatus);
+      const dur=data.audioDurationSec?Math.ceil(data.audioDurationSec*1000)+1200:7000;
+      say(data.text,dur);
       if(data.audioBase64)playDataAudio(data.audioBase64,data.audioMime);
-      else if(fallbackClip)playClip(fallbackClip);
+      else if(allowGenericClip&&fallbackClip)playClip(fallbackClip);
+      /* Tanpa audio AI untuk komentar: diam saja. Klip generik isinya
+         tidak sesuai teks balasan, jadi tidak boleh diputar. */
+      if(typeof log==='function')log('AI '+(data.ttsStatus||'?')+' '+(data.ttsModel||'')+
+        ' total '+(data.totalMs||'?')+'ms');
       return;
     }
     setAiStatus(false);
   }catch(e){setAiStatus(false);}
-  fallbackSay(); /* endpoint gagal/timeout/belum dikonfigurasi: klip Piper lama */
+  fallbackSay(); /* endpoint gagal/timeout/belum dikonfigurasi: teks+klip Piper lama */
 }
 
 /* ---------- reaksi dasar ---------- */
@@ -365,7 +381,7 @@ function handleEvent(ev){
       banner('Makasih @'+user+'! 🎁',(ev.gift||'Gift')+' x'+n+(big?' — WAH, BESAR BANGET! 🦁':''),big?4600:3400);
       const gclip=(big?'gift_big':'gift_small')+(1+Math.floor(Math.random()*2));
       aiReply({user,type:'gift',gift:ev.gift||'gift',count:n},gclip,
-        ()=>say(big?'Waaah! Makasih banyak @'+user+'! Kamu luar biasa!':'Makasih gift-nya, @'+user+'! 🥰',4600,gclip));
+        ()=>say(big?'Waaah! Makasih banyak @'+user+'! Kamu luar biasa!':'Makasih gift-nya, @'+user+'! 🥰',4600,gclip),true);
       break;}
     case 'follow':{
       addComment(user,'mulai mengikuti ❤️','followC');
@@ -373,7 +389,7 @@ function handleEvent(ev){
       banner('Selamat datang @'+user+'!','makasih sudah follow 🎉',3000);
       const fclip='follow'+(1+Math.floor(Math.random()*2));
       aiReply({user,type:'follow'},fclip,
-        ()=>say('Yeay, @'+user+' follow! Selamat datang di keluarga Remy!',4000,fclip));
+        ()=>say('Yeay, @'+user+' follow! Selamat datang di keluarga Remy!',4000,fclip),true);
       bumpViewers(1);
       break;}
     case 'like':{
