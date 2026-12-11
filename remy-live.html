@@ -16,7 +16,7 @@
   @keyframes twinkle{0%,100%{opacity:.25;transform:scale(.8)}50%{opacity:1;transform:scale(1.25)}}
   #moon{position:absolute;top:6%;right:9%;width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 38% 36%,#fffbe8,#ffe9a8 70%);box-shadow:0 0 44px 12px rgba(255,233,168,.45)}
   #floor{position:absolute;left:-10%;right:-10%;bottom:-4%;height:26%;background:radial-gradient(ellipse at 50% 0%,#4a3577 0%,#2a1e52 62%,#1c143c 100%);border-radius:50% 50% 0 0}
-  #floor::after{content:'';position:absolute;left:50%;top:16%;width:56%;height:34%;transform:translateX(-50%);background:radial-gradient(ellipse,rgba(0,0,0,.42),transparent 70%);border-radius:50%}
+  #floor::after{content:'';position:absolute;left:26%;top:16%;width:44%;height:34%;transform:translateX(-50%);background:radial-gradient(ellipse,rgba(0,0,0,.42),transparent 70%);border-radius:50%}
   header{position:absolute;top:0;left:0;right:0;padding:16px 18px;display:flex;align-items:flex-start;justify-content:space-between;z-index:6}
   #liveBadge{background:#fe2c55;color:#fff;font-weight:800;font-size:13px;letter-spacing:1px;padding:5px 12px;border-radius:8px;display:flex;align-items:center;gap:7px;box-shadow:0 4px 16px rgba(254,44,85,.5)}
   #liveBadge i{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1.1s infinite}
@@ -25,16 +25,23 @@
   #title h1{font-size:24px;font-weight:900;line-height:1.05}
   #title p{font-size:12.5px;opacity:.85;margin-top:3px}
   #aiStatus{position:absolute;top:108px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
-  #queueBar{position:absolute;top:142px;left:18px;z-index:6;max-width:64%;display:none;flex-direction:column;gap:5px}
+  /* ---------- PANEL ANTREAN (fokus utama panggung, sisi kanan) ---------- */
+  #queuePanel{position:absolute;top:116px;right:12px;width:47%;bottom:23%;z-index:6;display:flex;flex-direction:column;gap:10px}
+  #queueEmpty{background:rgba(10,8,28,.5);border:1.5px dashed rgba(255,255,255,.28);backdrop-filter:blur(5px);border-radius:18px;padding:16px 14px;font-size:13.5px;line-height:1.55;opacity:.92}
+  #queueEmpty b{display:block;font-size:15px;margin-bottom:4px}
+  #queuePanel:has(.show) #queueEmpty{display:none}
+  #queueBar{display:none;flex-direction:column;gap:7px;max-height:60%;overflow-y:auto;scrollbar-width:none;flex:none;background:rgba(10,8,28,.62);backdrop-filter:blur(6px);border:1px solid rgba(126,240,212,.4);border-radius:18px;padding:12px;overflow:hidden}
   #queueBar.show{display:flex}
-  #queueBar .qTitle{font-size:11px;font-weight:800;letter-spacing:.4px;background:rgba(0,0,0,.34);padding:3px 10px;border-radius:999px;width:fit-content;backdrop-filter:blur(4px)}
-  .qChip{background:rgba(20,16,48,.62);border:1px solid rgba(126,240,212,.35);backdrop-filter:blur(5px);padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:700;width:fit-content;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:cmtIn .3s cubic-bezier(.34,1.4,.64,1)}
+  #queueBar .qTitle{font-size:14px;font-weight:900;letter-spacing:.2px}
+  .qChip{background:rgba(255,255,255,.09);border:1px solid rgba(126,240,212,.35);padding:8px 11px;border-radius:13px;font-size:13.5px;font-weight:700;line-height:1.35;animation:cmtIn .3s cubic-bezier(.34,1.4,.64,1)}
   .qChip b{color:#7ef0d4}.qChip.prio{border-color:rgba(255,209,102,.65)}.qChip.prio b{color:#ffd166}
-  .qChip.next{background:rgba(37,199,217,.4);border-color:rgba(255,255,255,.55)}
+  .qChip.next{background:rgba(37,199,217,.38);border-color:rgba(255,255,255,.65);box-shadow:0 6px 18px rgba(37,199,217,.35)}
+  .qChip .qText{display:block;font-weight:500;font-size:12.5px;opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .qChip .qStatus{display:block;font-size:11px;font-weight:800;letter-spacing:.3px;opacity:.75;margin-top:3px;text-transform:uppercase}
   .cmt.skipped{opacity:.55}.cmt .skipTag{color:#ffd166;font-size:11px;font-weight:800}
   #viewerCount{position:absolute;top:74px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;backdrop-filter:blur(4px)}
   /* ---------- REMY ---------- */
-  #remyBox{position:absolute;left:50%;bottom:15%;width:74%;transform:translateX(-50%);z-index:4}
+  #remyBox{position:absolute;left:-1%;bottom:20.5%;width:52%;z-index:4}
   #remy{width:100%;height:auto;display:block;overflow:visible}
   #remyAll{transform-origin:200px 430px;animation:breathe 3.2s ease-in-out infinite}
   @keyframes breathe{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-6px) scale(1.008,.994)}}
@@ -59,33 +66,36 @@
   @keyframes jump{0%{transform:translateY(0)}35%{transform:translateY(-64px) scale(.98,1.04)}62%{transform:translateY(0) scale(1.05,.92)}100%{transform:translateY(0)}}
   #remyBox.surprised #headG{transform:translateY(-10px) scale(1.04)}
   /* ---------- SPEECH + BANNER ---------- */
-  #speech{position:absolute;left:50%;bottom:66%;transform:translateX(-50%) translateY(8px) scale(.92);width:84%;background:#fff;color:#23203a;border-radius:20px;padding:13px 17px;font-size:17px;font-weight:700;line-height:1.35;text-align:center;z-index:7;opacity:0;pointer-events:none;transition:all .28s cubic-bezier(.34,1.56,.64,1);box-shadow:0 12px 32px rgba(0,0,0,.35)}
-  #speech.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
-  #speech::after{content:'';position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);border:12px solid transparent;border-top-color:#fff;border-bottom:0}
-  #banner{position:absolute;left:50%;top:21%;transform:translateX(-50%) scale(.6);width:92%;text-align:center;z-index:8;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.34,1.8,.64,1)}
+  #speech{position:absolute;left:4%;bottom:56%;transform:translateY(8px) scale(.92);width:47%;background:#fff;color:#23203a;border-radius:18px;padding:11px 14px;font-size:15px;font-weight:700;line-height:1.35;text-align:center;z-index:7;opacity:0;pointer-events:none;transition:all .28s cubic-bezier(.34,1.56,.64,1);box-shadow:0 12px 32px rgba(0,0,0,.35)}
+  #speech.show{opacity:1;transform:translateY(0) scale(1)}
+  #speech::after{content:'';position:absolute;left:38%;bottom:-11px;transform:translateX(-50%);border:12px solid transparent;border-top-color:#fff;border-bottom:0}
+  #banner{position:absolute;left:50%;top:15%;transform:translateX(-50%) scale(.6);width:92%;text-align:center;z-index:8;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.34,1.8,.64,1)}
   #banner.show{opacity:1;transform:translateX(-50%) scale(1)}
-  #banner .big{font-size:37px;font-weight:900;line-height:1.12;text-shadow:0 3px 0 #b81d42,0 8px 26px rgba(0,0,0,.55)}
+  #banner .big{font-size:32px;font-weight:900;line-height:1.12;text-shadow:0 3px 0 #b81d42,0 8px 26px rgba(0,0,0,.55)}
   #banner .sub{font-size:17px;font-weight:800;margin-top:5px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
   /* ---------- COMMENTS ---------- */
-  #comments{position:absolute;left:14px;right:86px;bottom:16px;height:27%;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;overflow:hidden;mask-image:linear-gradient(180deg,transparent,#000 22%)}
-  .cmt{background:rgba(10,8,28,.52);backdrop-filter:blur(5px);border-radius:14px;padding:7px 12px;font-size:14.5px;line-height:1.3;width:fit-content;max-width:100%;animation:cmtIn .32s cubic-bezier(.34,1.4,.64,1);word-break:break-word}
+  #comments{position:absolute;left:14px;right:76px;bottom:16px;height:19%;z-index:6;display:flex;flex-direction:column;justify-content:flex-end;gap:7px;overflow:hidden;mask-image:linear-gradient(180deg,transparent,#000 22%)}
+  .cmt{background:rgba(10,8,28,.52);backdrop-filter:blur(5px);border-radius:14px;padding:6px 11px;font-size:13.5px;line-height:1.3;width:fit-content;max-width:100%;animation:cmtIn .32s cubic-bezier(.34,1.4,.64,1);word-break:break-word}
   .cmt b{color:#7ef0d4}
   .cmt.giftC b{color:#ffd166}.cmt.followC b{color:#ff9ecb}
   @keyframes cmtIn{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
-  #heartCol{position:absolute;right:16px;bottom:16px;width:52px;height:46%;z-index:6;pointer-events:none}
+  #heartCol{position:absolute;right:14px;bottom:16px;width:48px;height:38%;z-index:6;pointer-events:none}
   .heart{position:absolute;bottom:0;font-size:27px;animation:rise 2.6s ease-out forwards;text-shadow:0 2px 8px rgba(0,0,0,.4)}
   @keyframes rise{0%{transform:translateY(0) scale(.6) rotate(0);opacity:0}12%{opacity:1}100%{transform:translateY(-330px) scale(1.25) rotate(16deg);opacity:0}}
   #fx{position:absolute;inset:0;z-index:9;pointer-events:none}
-  #songBar{position:absolute;left:14px;right:86px;bottom:calc(27% + 26px);z-index:6;display:none;background:rgba(10,8,28,.62);backdrop-filter:blur(6px);border:1px solid rgba(255,209,102,.4);border-radius:16px;padding:9px 13px}
+  #songBar{display:none;flex:none;background:rgba(10,8,28,.62);backdrop-filter:blur(6px);border:1px solid rgba(255,209,102,.45);border-radius:18px;padding:12px;overflow:hidden}
   #songBar.show{display:block}
-  #songBar .now{font-size:14px;font-weight:800;line-height:1.3}
+  #songBar .sTitle{font-size:14px;font-weight:900;margin-bottom:6px}
+  #songBar .now{font-size:14.5px;font-weight:800;line-height:1.35}
   #songBar .now b{color:#ffd166}
   #songBar .prog{height:5px;background:rgba(255,255,255,.18);border-radius:99px;margin:7px 0 5px;overflow:hidden}
   #songBar .prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd166,#fe2c55);border-radius:99px;transition:width .3s linear}
-  #songBar .next{font-size:12px;opacity:.92;line-height:1.55}
+  #songBar .next{font-size:13px;opacity:.95;line-height:1.4;margin-top:7px}
+  #songBar .next .sRow{background:rgba(255,255,255,.08);border-radius:10px;padding:6px 9px;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #songBar .next .sRow b{color:#ffd166}
   #songBar .next .up{color:#7ef0d4;font-weight:800}
   #songBar .note{font-size:10.5px;opacity:.6;margin-top:2px}
-  #boostToast{position:absolute;left:50%;top:34%;transform:translateX(-50%) translateY(14px) scale(.85);z-index:10;background:linear-gradient(90deg,#25c7d9,#7ef0d4);color:#06222b;font-weight:900;font-size:19px;padding:10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.34,1.8,.64,1);box-shadow:0 10px 34px rgba(0,0,0,.45);white-space:nowrap}
+  #boostToast{position:absolute;left:50%;top:80%;transform:translateX(-50%) translateY(14px) scale(.85);z-index:10;background:linear-gradient(90deg,#25c7d9,#7ef0d4);color:#06222b;font-weight:900;font-size:19px;padding:10px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.34,1.8,.64,1);box-shadow:0 10px 34px rgba(0,0,0,.45);white-space:nowrap}
   #boostToast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
   #hint{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:11px;opacity:.55;z-index:5}
   /* ---------- SIM PANEL ---------- */
@@ -133,8 +143,11 @@
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
-  <div id="queueBar"></div>
-  <div id="songBar"></div>
+  <div id="queuePanel">
+    <div id="queueEmpty"><b>💬 Antrean Remy</b>Komentar &amp; request lagu penonton akan antre di sini.<br>Coba ketik komentar, “fakta dong!”, atau *lagu &lt;judul&gt;!</div>
+    <div id="queueBar"></div>
+    <div id="songBar"></div>
+  </div>
   <div id="boostToast"></div>
 
   <div id="speech"></div>
@@ -322,10 +335,17 @@ function renderQueue(){
   const shown=[...(speakingItem&&speakingItem.state==='preparing'?[speakingItem]:[]),...replyQueue];
   if(!shown.length){queueBarEl.classList.remove('show');queueBarEl.innerHTML='';return;}
   queueBarEl.classList.add('show');
-  queueBarEl.innerHTML='<div class="qTitle">💬 Antrean dibalas Remy</div>'+
-    shown.map((it,i)=>'<div class="qChip'+(it.priority?' prio':'')+(i===0?' next':'')+'">'+
-      (it.kind==='gift'?'🎁 ':it.kind==='follow'?'❤️ ':'')+'<b>@'+esc(it.user)+'</b>'+
-      (it.merged>1?' ×'+it.merged:'')+'</div>').join('');
+  queueBarEl.innerHTML='<div class="qTitle">💬 Antrean dibalas Remy ('+shown.length+')</div>'+
+    shown.map((it,i)=>{
+      const snippet=it.kind==='gift'?('kirim '+(it.payload.gift||'gift')):
+        it.kind==='follow'?'baru follow':(it.payload.display||it.payload.comment||'');
+      const status=(i===0&&speakingItem&&speakingItem.state==='preparing')?'▶ sedang dijawab':
+        i===0?'▶ berikutnya':'menunggu #'+(i+1);
+      return '<div class="qChip'+(it.priority?' prio':'')+(i===0?' next':'')+'">'+
+        (it.kind==='gift'?'🎁 ':it.kind==='follow'?'❤️ ':'')+'<b>@'+esc(it.user)+'</b>'+
+        (it.merged>1?' ×'+it.merged:'')+
+        (snippet?'<span class="qText">“'+esc(snippet)+'”</span>':'')+
+        '<span class="qStatus">'+status+'</span></div>';}).join('');
 }
 function fetchReply(item){
   if(item.fetchPromise)return item.fetchPromise;
@@ -487,12 +507,12 @@ function renderSongBar(){
   if(!nowPlaying&&!songQueue.length){songBarEl.classList.remove('show');songBarEl.innerHTML='';return;}
   songBarEl.classList.add('show');
   const pct=nowPlaying&&musicAudio.duration?Math.min(100,musicAudio.currentTime/musicAudio.duration*100):0;
-  songBarEl.innerHTML=
-    (nowPlaying?'<div class="now">🎵 Sedang diputar: <b>'+esc(nowPlaying.title)+'</b>'+
+  songBarEl.innerHTML='<div class="sTitle">🎵 Antrean lagu</div>'+
+    (nowPlaying?'<div class="now">▶ <b>'+esc(nowPlaying.title)+'</b>'+
       (nowPlaying.artist?' — '+esc(nowPlaying.artist):'')+'<br>request @'+esc(nowPlaying.user)+'</div>'+
       '<div class="prog"><i style="width:'+pct+'%"></i></div>':'')+
-    (songQueue.length?'<div class="next">Antrean lagu: '+songQueue.map((q,i)=>
-      (i+1)+'. '+esc(q.title)+' (@'+esc(q.user)+')'+(q.boosted?' <span class="up">⬆️</span>':'')).join(' • ')+'</div>':'')+
+    (songQueue.length?'<div class="next">'+songQueue.map((q,i)=>
+      '<div class="sRow"><b>#'+(i+1)+'</b> '+esc(q.title)+' — @'+esc(q.user)+(q.boosted?' <span class="up">⬆️ maju</span>':'')+'</div>').join('')+'</div>':'')+
     '<div class="note">preview resmi iTunes ±30 detik</div>';
 }
 function playNextSong(){
@@ -526,7 +546,7 @@ async function requestSong(user,title,commentEl){
   try{found=await searchSong(title);}catch(e){found=null;}
   if(!found){
     enqueueReply('comment',user,
-      {user,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
+      {user,display:'*lagu '+title,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
       null,()=>{say('Yah, lagu “'+title+'” nggak ketemu, @'+user+' 😢 Coba judul lain ya!',4200);return 4200;},false,commentEl);
     log('lagu tidak ketemu: '+title);return false;
   }
@@ -536,7 +556,7 @@ async function requestSong(user,title,commentEl){
   renderSongBar();playNextSong();
   const posTxt=pos===0?'langsung kuputar sekarang':'masuk antrean nomor '+pos;
   enqueueReply('comment',user,
-    {user,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
+    {user,display:'*lagu '+found.title,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
     null,()=>{say('Siap @'+user+'! 🎵 “'+found.title+'” '+posTxt+'!',4200);return 4200;},false,commentEl);
   log('request lagu @'+user+': '+found.title+' posisi '+(pos===0?'putar':pos));
   return true;
