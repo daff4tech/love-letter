@@ -67,7 +67,39 @@ footer{color:var(--muted);font-size:.88rem;margin-top:40px;border-top:1px solid 
   <h1>Dashboard <span class="c">Narik</span><span class="p">Fakta</span></h1>
   <p class="sub">Performa semua akun media sosial NarikFakta dalam satu halaman: YouTube, Instagram, dan TikTok.</p>
   <div class="note"><strong>Terakhir diperbarui: <span id="updated"></span>.</strong> Ini snapshot data yang diperbarui berkala oleh Remy dari YouTube Studio, Instagram Insights, dan TikTok — bukan API live, jadi angka di sini adalah kondisi pada waktu pembaruan di atas.</div>
+  <div style="margin-top:14px">
+    <button id="refresh-btn" type="button" style="background:linear-gradient(90deg,#47DBFF,#FF7AB8);color:#10131a;border:none;border-radius:999px;padding:12px 22px;font-size:1rem;font-weight:700;cursor:pointer">🔄 Minta Update Data</button>
+    <p class="meta" id="refresh-note" style="margin-top:8px">Tekan tombol untuk menugaskan Remy mengecek ulang YouTube, Instagram, dan TikTok. Update biasanya masuk dalam beberapa menit — muat ulang halaman ini untuk melihat angka baru.</p>
+  </div>
 </header>
+<script>
+(function(){
+  var btn=document.getElementById('refresh-btn');
+  var note=document.getElementById('refresh-note');
+  btn.addEventListener('click',function(){
+    btn.disabled=true;
+    btn.textContent='Mengirim permintaan…';
+    btn.style.opacity='.65';
+    fetch('https://abacus.jasoncameron.dev/hit/daff4tech-narikfakta-dashboard-x7k2p9/refresh-requests',{cache:'no-store'})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+      .then(function(){
+        btn.textContent='Permintaan terkirim ✓ Remy akan memperbarui data…';
+        note.textContent='Permintaanmu sudah masuk. Update biasanya tampil dalam beberapa menit — muat ulang halaman ini nanti untuk melihat angka baru.';
+      })
+      .catch(function(){
+        btn.textContent='Gagal mengirim — coba lagi';
+        note.textContent='Permintaan belum terkirim (jaringan?). Tunggu sebentar lalu tekan lagi.';
+      })
+      .finally(function(){
+        setTimeout(function(){
+          btn.disabled=false;
+          btn.textContent='🔄 Minta Update Data';
+          btn.style.opacity='1';
+        },60000);
+      });
+  });
+})();
+</script>
 
 <h2>Tiga platform</h2>
 <p class="lead">Satu produksi, tiga kolam penonton. Identitas sama di semua platform: Bang Fakta &amp; Kak Kiran.</p>
