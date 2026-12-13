@@ -24,7 +24,7 @@
   #title{text-align:right;text-shadow:0 2px 10px rgba(0,0,0,.5)}
   #title h1{font-size:24px;font-weight:900;line-height:1.05}
   #title p{font-size:12.5px;opacity:.85;margin-top:3px}
-  #aiStatus{position:absolute;top:108px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
+  #aiStatus{position:absolute;top:148px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;backdrop-filter:blur(4px)}
   /* ---------- PANEL ANTREAN (fokus utama panggung, sisi kanan) ---------- */
   #queuePanel{position:absolute;top:116px;right:12px;width:47%;bottom:23%;z-index:6;display:flex;flex-direction:column;gap:6px}
   #queueEmpty{background:rgba(10,8,28,.5);border:1.5px dashed rgba(255,255,255,.28);backdrop-filter:blur(5px);border-radius:18px;padding:16px 14px;font-size:13.5px;line-height:1.55;opacity:.92}
@@ -40,7 +40,7 @@
   .qChip .qStatus{flex:none;font-size:11px;font-weight:900;opacity:.8}.qChip.next .qStatus{opacity:1}
   .qMore{font-size:11px;font-weight:800;opacity:.75;text-align:center;line-height:1.3;padding:1px 0}
   .cmt.skipped{opacity:.55}.cmt .skipTag{color:#ffd166;font-size:11px;font-weight:800}
-  #viewerCount{position:absolute;top:74px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;backdrop-filter:blur(4px)}
+  #viewerCount{position:absolute;top:114px;left:18px;z-index:6;background:rgba(0,0,0,.32);padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:700;backdrop-filter:blur(4px)}
   /* ---------- REMY ---------- */
   #remyBox{position:absolute;left:-1%;bottom:20.5%;width:52%;z-index:4}
   #remy{width:100%;height:auto;display:block;overflow:visible}
@@ -132,6 +132,18 @@
   #hideBtn{position:fixed;right:14px;bottom:14px;z-index:50;background:rgba(35,42,74,.92);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:9px 15px;font-weight:700;cursor:pointer;font-size:13px}
   body.no-panel #panel{display:none}
 
+
+  /* ---------- BADGE TEST + PETUNJUK PENONTON ---------- */
+  #leftHead{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+  #testBadge{display:none;background:#ffd166;color:#4a2c00;font-weight:900;font-size:14px;letter-spacing:.6px;padding:5px 12px;border-radius:8px;box-shadow:0 4px 16px rgba(255,209,102,.55);animation:testBlink 1.6s ease-in-out infinite}
+  body.live #testBadge{display:block}
+  body.no-test #testBadge{display:none!important}
+  @keyframes testBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.72;transform:scale(.97)}}
+  #guide{position:absolute;left:12px;top:184px;width:46%;z-index:6;background:rgba(10,8,28,.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:9px 11px;font-size:12.5px;line-height:1.45}
+  #guide b{display:block;font-size:13px;margin-bottom:3px}
+  #guide .gRow{white-space:nowrap}
+  #guide .gRow b{display:inline;font-size:12.5px;color:#7ef0d4}
+
   /* ---------- MODE LIVE (LIVE Studio di PC user) ---------- */
   body.live{padding:0;gap:0;background:#000}
   body.live #panel,body.live #viewerBox,body.live #hideBtn{display:none!important}
@@ -151,11 +163,12 @@
   <div id="moon"></div>
   <div id="floor"></div>
   <header>
-    <div id="liveBadge"><i></i>LIVE</div>
+    <div id="leftHead"><div id="liveBadge"><i></i>LIVE</div><div id="testBadge">🧪 TEST LIVE</div></div>
     <div id="title"><h1>LIVE bareng Remy</h1><p>ngobrol • fakta seru • request lagu: *lagu &lt;judul&gt;</p></div>
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
+  <div id="guide"><b>👋 Cara ikut seru-seruan:</b><div class="gRow">🔎 Ketik <b>"fakta"</b> → fakta sains</div><div class="gRow">🎵 <b>*lagu &lt;judul&gt;</b> → request lagu</div><div class="gRow">💬 Komentar biasa → dibalas Remy</div></div>
   <div id="queuePanel">
     <div id="queueEmpty"><b>💬 Antrean Remy</b>Komentar &amp; request lagu penonton akan antre di sini.<br>Coba ketik komentar, “fakta dong!”, atau *lagu &lt;judul&gt;!</div>
     <div id="queueBar"></div>
@@ -213,7 +226,7 @@
   <div id="comments"></div>
   <div id="heartCol"></div>
   <canvas id="fx"></canvas>
-  <div id="hint">prototipe • “fakta” = fakta acak • “*lagu &lt;judul&gt;” = request lagu (preview ±30 dtk)</div>
+  <div id="hint">🧪 sesi test — terima kasih sudah mampir!</div>
 </div></div>
 <div id="viewerBox">
   <h2>💬 Jadi penonton beneran</h2>
@@ -742,6 +755,7 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
   const q=new URLSearchParams(location.search);
   if(q.get('live')!=='1')return;
   document.body.classList.add('live','no-panel');
+  if(q.get('test')==='0')document.body.classList.add('no-test');
   const gate=document.getElementById('soundGate');
   gate.classList.add('show');
   gate.addEventListener('click',()=>{
