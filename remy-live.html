@@ -354,7 +354,7 @@ function setAiStatus(aktif){
    visual seketika. Balasan AI disiapkan di latar berurutan (satu
    prefetch selagi Remy bicara) lalu diucapkan tanpa jeda diam.
    Gift/follow masuk jalur prioritas di depan antrean komentar. */
-const MAX_QUEUE=12;
+const MAX_QUEUE=20;
 const replyQueue=[];      /* menunggu giliran bicara */
 let speakingItem=null;    /* sedang diucapkan */
 let queueSeq=0;
@@ -425,9 +425,11 @@ async function pumpQueue(){
 }
 function enqueueReply(kind,user,payload,fallbackClip,fallbackSay,allowGenericClip,commentEl){
   const priority=(kind==='gift'||kind==='follow');
-  if(kind==='comment'){
-    /* user sama yang masih antre: gabung, jangan spam antrean */
-    const dup=replyQueue.find(it=>it.kind==='comment'&&it.user===user);
+  if(kind==='comment'&&!payload.command){
+    /* user sama yang masih antre: gabung komentar biasa saja.
+       Command (fakta/*lagu) TIDAK digabung: sebelumnya command dari
+       user yang sama tertelan item antrean sebelumnya. */
+    const dup=replyQueue.find(it=>it.kind==='comment'&&it.user===user&&!it.payload.command);
     if(dup){dup.payload.comment=(dup.payload.comment+' / '+(payload.comment||'')).slice(0,200);
       dup.merged=(dup.merged||1)+1;renderQueue();
       if(typeof log==='function')log('antrean digabung @'+user);
@@ -579,7 +581,7 @@ async function requestSong(user,title,commentEl){
   try{found=await searchSong(title);}catch(e){found=null;}
   if(!found){
     enqueueReply('comment',user,
-      {user,display:'*lagu '+title,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
+      {user,display:'*lagu '+title,command:true,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
       null,()=>{say('Yah, lagu “'+title+'” nggak ketemu, @'+user+' 😢 Coba judul lain ya!',4200);return 4200;},false,commentEl);
     log('lagu tidak ketemu: '+title);return false;
   }
@@ -589,7 +591,7 @@ async function requestSong(user,title,commentEl){
   renderSongBar();playNextSong();
   const posTxt=pos===0?'langsung kuputar sekarang':'masuk antrean nomor '+pos;
   enqueueReply('comment',user,
-    {user,display:'*lagu '+found.title,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
+    {user,display:'*lagu '+found.title,command:true,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
     null,()=>{say('Siap @'+user+'! 🎵 “'+found.title+'” '+posTxt+'!',4200);return 4200;},false,commentEl);
   log('request lagu @'+user+': '+found.title+' posisi '+(pos===0?'putar':pos));
   return true;
@@ -617,13 +619,13 @@ function handleEvent(ev){
       const cEl=addComment(user,ev.text||'');
       /* reaksi visual seketika, tanpa suara generik */
       look(Math.random()<.5?'left':'right');
-      const songMatch=/^\s*\*lagu\s*:?\s*(.+)$/i.exec(ev.text||'');
+      const songMatch=/^\s*(?:\*\s*lagu|request\s+lagu|lagu\s*:)\s*[:\-]?\s*(.+)$/i.exec(ev.text||'');
       if(songMatch){
         requestSong(user,songMatch[1].trim().slice(0,80),cEl);
       }else if(/\bfakta\b/i.test(ev.text||'')){
         express('surprised',900);setTimeout(()=>express('happy',1800),650);
         const fi=Math.floor(Math.random()*FAKTA.length);
-        enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment'},'fakta'+fi,
+        enqueueReply('comment',user,{user,comment:ev.text||'',type:'comment',command:true},'fakta'+fi,
           ()=>{say('Fakta buat @'+user+': '+FAKTA[fi],6200,'fakta'+fi);return 6200;},false,cEl);
       }else if(/halo|hai|hello|hi\b/i.test(ev.text||'')){
         express('wave',2200);express('happy',2200);
@@ -784,18 +786,22 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
   }
   /* Polling lewat relay Vercel (SSE ntfy langsung tidak andal dari
      OBS/browser source). Dedupe per id pesan ntfy. */
-  const seen=new Set(); let since=Math.floor(Date.now()/1000)-5;
+  const seen=new Set(); let since=String(Math.floor(Date.now()/1000)-5);
   const rs=document.getElementById('relayStatus');
   function setRelay(txt,ok){if(rs){rs.textContent=txt;rs.classList.toggle('ok',!!ok);}}
   async function poll(){
     try{
       const r=await fetch('https://remy-live-api.vercel.app/api/relay?topic='+encodeURIComponent(topic)+'&since='+since);
       const d=await r.json();
+      if(!r.ok||!d||d.ok===false)throw new Error('relay '+(r.status));
       setRelay('📡 relay: terhubung ✓',true);
       if(d&&d.raw){for(const line of d.raw.split('\n')){if(!line.trim())continue;
         try{const outer=JSON.parse(line);
-          if(outer.time&&outer.time>since)since=outer.time;
+          /* since = id pesan terakhir (bukan detik): burst dalam
+             detik yang sama tidak terlewat. */
+          if(outer.id)since=outer.id;
           if(!outer.id||seen.has(outer.id))continue; seen.add(outer.id);
+          if(seen.size>2000){const it=seen.values();for(let i=0;i<1000;i++)seen.delete(it.next().value);}
           const ev=JSON.parse(outer.message);
           if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);setRelay('📡 relay: terhubung ✓ • event terakhir @'+ev.user,true);}
         }catch(e){}}}
