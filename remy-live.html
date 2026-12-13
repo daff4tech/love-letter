@@ -772,19 +772,24 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
       &&typeof ev.user==='string'&&ev.user.length>0&&ev.user.length<=40
       &&(ev.text===undefined||(typeof ev.text==='string'&&ev.text.length<=300));
   }
-  function connect(){
-    const es=new EventSource('https://ntfy.sh/'+encodeURIComponent(topic)+'/sse');
-    es.onmessage=m=>{
-      try{
-        const outer=JSON.parse(m.data);
-        const ev=JSON.parse(outer.message);
-        if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);}
-        else log('relay: event tidak valid diabaikan');
-      }catch(e){log('relay: pesan tidak valid diabaikan');}
-    };
-    es.onerror=()=>{log('relay: koneksi terputus, menyambung ulang…');};
+  /* Polling lewat relay Vercel (SSE ntfy langsung tidak andal dari
+     OBS/browser source). Dedupe per id pesan ntfy. */
+  const seen=new Set(); let since=Math.floor(Date.now()/1000)-5;
+  async function poll(){
+    try{
+      const r=await fetch('https://remy-live-api.vercel.app/api/relay?topic='+encodeURIComponent(topic)+'&since='+since);
+      const d=await r.json();
+      if(d&&d.raw){for(const line of d.raw.split('\n')){if(!line.trim())continue;
+        try{const outer=JSON.parse(line);
+          if(outer.time&&outer.time>since)since=outer.time;
+          if(!outer.id||seen.has(outer.id))continue; seen.add(outer.id);
+          const ev=JSON.parse(outer.message);
+          if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);}
+        }catch(e){}}}
+    }catch(e){log('relay poll gagal, coba lagi…');}
+    setTimeout(poll,2000);
   }
-  connect();
+  poll();
   log('mode live: berlangganan relay event');
 })();
 
