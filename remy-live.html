@@ -786,7 +786,56 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
   }
   /* Polling lewat relay Vercel (SSE ntfy langsung tidak andal dari
      OBS/browser source). Dedupe per id pesan ntfy. */
-  const seen=new Set(); let since=String(Math.floor(Date.now()/1000)-5);
+  const seen=new Set(),seenEv=new Set();
+  function deliver(ev){
+    if(ev&&ev._id){if(seenEv.has(ev._id))return;seenEv.add(ev._id);
+      if(seenEv.size>2000){const it=seenEv.values();for(let i=0;i<1000;i++)seenEv.delete(it.next().value);}}
+    if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);
+      setRelay('📡 relay: terhubung ✓ • event terakhir @'+ev.user,true);}
+  }
+  /* Jalur utama: MQTT over WebSocket (EMQX publik), klien minimal
+     MQTT 3.1.1. Polling relay di bawah tetap jalan sebagai fallback;
+     dedupe per ev._id mencegah dobel. */
+  (function mqttSub(){
+    let ws;try{ws=new WebSocket('wss://broker.emqx.io:8084/mqtt','mqtt');}catch(e){return;}
+    ws.binaryType='arraybuffer';
+    const enc=new TextEncoder(),dec=new TextDecoder();
+    const str=b=>{const u=enc.encode(b);return [u.length>>8,u.length&255,...u];};
+    const pkt=(type,body)=>{let len=body.length,rem=[];
+      do{let d=len%128;len>>=7;if(len)d|=128;rem.push(d);}while(len);
+      return new Uint8Array([type,...rem,...body]);};
+    let buf=new Uint8Array(0),ping=null;
+    ws.onopen=()=>{
+      const cid='remy-'+Math.random().toString(36).slice(2,10);
+      ws.send(pkt(0x10,[...str('MQTT'),4,0x02,0,60,...str(cid)]));
+    };
+    ws.onmessage=m=>{
+      const chunk=new Uint8Array(m.data);
+      const nb=new Uint8Array(buf.length+chunk.length);nb.set(buf);nb.set(chunk,buf.length);buf=nb;
+      while(buf.length>=2){
+        let mult=1,len=0,idx=1,d;
+        do{if(idx>=buf.length)return;d=buf[idx++];len+=(d&127)*mult;mult*=128;}while(d&128);
+        if(buf.length<idx+len)return;
+        const type=buf[0]>>4,flags=buf[0]&15,body=buf.slice(idx,idx+len);
+        buf=buf.slice(idx+len);
+        if(type===2){ /* CONNACK -> SUBSCRIBE qos1 */
+          ws.send(pkt(0x82,[0,1,...str(topic),1]));
+          setRelay('📡 relay: terhubung ✓',true);log('mqtt: subscribe ok');
+          ping=setInterval(()=>{try{ws.send(pkt(0xc0,[]));}catch(e){}},25000);
+        }else if(type===3){ /* PUBLISH */
+          const tl=(body[0]<<8)|body[1];let off=2+tl;
+          const qos=(flags>>1)&3;
+          if(qos>0){const pid=[body[off],body[off+1]];off+=2;
+            try{ws.send(pkt(0x40,pid));}catch(e){}}
+          try{deliver(JSON.parse(dec.decode(body.slice(off))));}catch(e){}
+        }
+      }
+    };
+    ws.onclose=()=>{if(ping)clearInterval(ping);log('mqtt: putus, sambung lagi…');
+      setTimeout(mqttSub,3000);};
+    ws.onerror=()=>{try{ws.close();}catch(e){}};
+  })();
+  let since=String(Math.floor(Date.now()/1000)-5);
   const rs=document.getElementById('relayStatus');
   function setRelay(txt,ok){if(rs){rs.textContent=txt;rs.classList.toggle('ok',!!ok);}}
   async function poll(){
@@ -802,8 +851,7 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
           if(outer.id)since=outer.id;
           if(!outer.id||seen.has(outer.id))continue; seen.add(outer.id);
           if(seen.size>2000){const it=seen.values();for(let i=0;i<1000;i++)seen.delete(it.next().value);}
-          const ev=JSON.parse(outer.message);
-          if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);setRelay('📡 relay: terhubung ✓ • event terakhir @'+ev.user,true);}
+          deliver(JSON.parse(outer.message));
         }catch(e){}}}
     }catch(e){log('relay poll gagal, coba lagi…');setRelay('📡 relay: gagal, mencoba lagi…',false);}
     setTimeout(poll,2000);
