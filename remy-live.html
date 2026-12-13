@@ -139,6 +139,9 @@
   body.live #testBadge{display:block}
   body.no-test #testBadge{display:none!important}
   @keyframes testBlink{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.72;transform:scale(.97)}}
+  #relayStatus{display:none;margin-top:6px;font-size:11.5px;font-weight:800;color:#ffd166}
+  body.live #relayStatus{display:block}
+  #relayStatus.ok{color:#7ef0d4}
   #guide{position:absolute;left:12px;top:184px;width:46%;z-index:6;background:rgba(10,8,28,.58);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.22);border-radius:14px;padding:9px 11px;font-size:12.5px;line-height:1.45}
   #guide b{display:block;font-size:13px;margin-bottom:3px}
   #guide .gRow{white-space:nowrap}
@@ -168,7 +171,7 @@
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
-  <div id="guide"><b>👋 Cara ikut seru-seruan:</b><div class="gRow">🔎 Ketik <b>"fakta"</b> → fakta sains</div><div class="gRow">🎵 <b>*lagu &lt;judul&gt;</b> → request lagu</div><div class="gRow">💬 Komentar biasa → dibalas Remy</div></div>
+  <div id="guide"><b>👋 Cara ikut seru-seruan:</b><div class="gRow">🔎 Ketik <b>"fakta"</b> → fakta sains</div><div class="gRow">🎵 <b>*lagu &lt;judul&gt;</b> → request lagu</div><div class="gRow">💬 Komentar biasa → dibalas Remy</div><div id="relayStatus">📡 relay: menyambung…</div></div>
   <div id="queuePanel">
     <div id="queueEmpty"><b>💬 Antrean Remy</b>Komentar &amp; request lagu penonton akan antre di sini.<br>Coba ketik komentar, “fakta dong!”, atau *lagu &lt;judul&gt;!</div>
     <div id="queueBar"></div>
@@ -756,16 +759,23 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
   if(q.get('live')!=='1')return;
   document.body.classList.add('live','no-panel');
   if(q.get('test')==='0')document.body.classList.add('no-test');
-  const gate=document.getElementById('soundGate');
-  gate.classList.add('show');
-  gate.addEventListener('click',()=>{
-    gate.classList.remove('show');
-    try{const a=new Audio();a.play().catch(()=>{});}catch(e){}
-    if(musicAudio&&nowPlaying)musicAudio.play().catch(()=>{});
-    log('suara diaktifkan');
-  },{once:true});
+  function armGate(){
+    const gate=document.getElementById('soundGate');
+    if(!gate)return;
+    gate.classList.add('show');
+    gate.addEventListener('click',()=>{
+      gate.classList.remove('show');
+      try{const a=new Audio();a.play().catch(()=>{});}catch(e){}
+      if(musicAudio&&nowPlaying)musicAudio.play().catch(()=>{});
+      log('suara diaktifkan');
+    },{once:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',armGate);
+  else armGate();
   const topic=(q.get('relay')||'').trim();
-  if(!/^[A-Za-z0-9_-]{16,80}$/.test(topic)){log('relay: topik tidak valid');return;}
+  if(!/^[A-Za-z0-9_-]{16,80}$/.test(topic)){log('relay: topik tidak valid');
+    const rs0=document.getElementById('relayStatus');if(rs0)rs0.textContent='📡 relay: URL tanpa parameter relay!';
+    return;}
   const VALID=['comment','gift','follow','like','join'];
   function validEvent(ev){
     return ev&&typeof ev==='object'&&VALID.includes(ev.type)
@@ -775,18 +785,21 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
   /* Polling lewat relay Vercel (SSE ntfy langsung tidak andal dari
      OBS/browser source). Dedupe per id pesan ntfy. */
   const seen=new Set(); let since=Math.floor(Date.now()/1000)-5;
+  const rs=document.getElementById('relayStatus');
+  function setRelay(txt,ok){if(rs){rs.textContent=txt;rs.classList.toggle('ok',!!ok);}}
   async function poll(){
     try{
       const r=await fetch('https://remy-live-api.vercel.app/api/relay?topic='+encodeURIComponent(topic)+'&since='+since);
       const d=await r.json();
+      setRelay('📡 relay: terhubung ✓',true);
       if(d&&d.raw){for(const line of d.raw.split('\n')){if(!line.trim())continue;
         try{const outer=JSON.parse(line);
           if(outer.time&&outer.time>since)since=outer.time;
           if(!outer.id||seen.has(outer.id))continue; seen.add(outer.id);
           const ev=JSON.parse(outer.message);
-          if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);}
+          if(validEvent(ev)){handleEvent(ev);log('relay event: '+ev.type+' @'+ev.user);setRelay('📡 relay: terhubung ✓ • event terakhir @'+ev.user,true);}
         }catch(e){}}}
-    }catch(e){log('relay poll gagal, coba lagi…');}
+    }catch(e){log('relay poll gagal, coba lagi…');setRelay('📡 relay: gagal, mencoba lagi…',false);}
     setTimeout(poll,2000);
   }
   poll();
