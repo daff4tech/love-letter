@@ -587,7 +587,18 @@ let ytPlayer=null,ytReady=false,ytVol=85,ytState=-1;
    Batas jujur: bila YouTube melaporkan video_id+durasi lagu utama selama
    iklan, heuristik ini tidak bisa membedakannya dan iklan bisa terdengar. */
 const adGuard={phase:'idle',expectedId:null,expectedDur:0,songDur:0,startedAt:0,
-  confirmedAt:0,lastTime:0,lastPct:0,manualMute:false,muted:false,reason:''};
+  confirmedAt:0,lastTime:0,lastPct:0,manualMute:false,muted:false,reason:'',
+  /* watchdog lagu terhenti */
+  confirmedEver:false,lastGoodTime:0,lastProgressAt:0,stallSince:0,stallKey:'',
+  nudgedAt:0,recoveries:0,lastRecoverAt:0,endedAt:0};
+/* Ambang watchdog (ms). Bisa ditimpa window.__REMY_WATCHDOG_MS untuk uji/tuning. */
+const WD=Object.assign({pauseNudge:3000,pauseReload:8000,bufferNudge:8000,bufferReload:15000,
+  frozenNudge:6000,frozenReload:12000,guardNudge:5000,guardReload:12000,endedStuck:5000,
+  maxRecoveries:3},(typeof window!=='undefined'&&window.__REMY_WATCHDOG_MS)||{});
+function songDiag(msg,extra){
+  try{console.info('[remy-live][song] '+msg,extra||'');}catch(e){}
+  try{log('🎵 '+msg);}catch(e){}
+}
 function adGuardMuted(){return adGuard.manualMute||adGuard.phase==='guard'||adGuard.phase==='ad';}
 let ytAppliedMuted=null,ytAppliedVol=-1;
 function ytApplyMute(force){
@@ -607,7 +618,39 @@ function adGuardSet(phase,reason){
   ytApplyMute();
 }
 function adGuardReset(){adGuard.phase='idle';adGuard.expectedId=null;adGuard.expectedDur=0;
-  adGuard.songDur=0;adGuard.lastTime=0;adGuard.lastPct=0;adGuard.manualMute=false;ytApplyMute();}
+  adGuard.songDur=0;adGuard.lastTime=0;adGuard.lastPct=0;adGuard.manualMute=false;
+  adGuard.confirmedEver=false;adGuard.lastGoodTime=0;adGuard.lastProgressAt=0;
+  adGuard.stallSince=0;adGuard.stallKey='';adGuard.nudgedAt=0;adGuard.recoveries=0;
+  adGuard.lastRecoverAt=0;adGuard.endedAt=0;ytApplyMute();}
+function finishSong(reason){
+  songDiag('lagu selesai ('+reason+'), lanjut antrean');
+  adGuardReset();nowPlaying=null;renderSongBar();playNextSong();
+}
+function ytGiveUp(reason){
+  songDiag('menyerah di YouTube ('+reason+')');
+  if(nowPlaying&&nowPlaying.previewUrl){adGuardReset();nowPlaying.ytId=null;playPreview(nowPlaying);renderSongBar();}
+  else finishSong(reason);
+}
+/* Muat ulang video yang sama di posisi terakhir yang sehat. Fase kembali
+   ke guard supaya pre-roll (bila muncul lagi) tetap termute. */
+function ytReloadAt(pos,reason){
+  if(!nowPlaying||!nowPlaying.ytId||!ytReady||!ytPlayer)return false;
+  if(adGuard.recoveries>=WD.maxRecoveries){ytGiveUp('watchdog menyerah: '+reason);return false;}
+  adGuard.recoveries++;adGuard.lastRecoverAt=Date.now();
+  adGuard.expectedDur=adGuard.songDur||adGuard.expectedDur;
+  adGuard.phase='guard';adGuard.reason='watchdog memuat ulang lagu';
+  adGuard.startedAt=Date.now();adGuard.stallSince=0;adGuard.stallKey='';
+  adGuard.nudgedAt=0;adGuard.endedAt=0;adGuard.lastProgressAt=Date.now();
+  const startAt=Math.max(0,pos||0);
+  songDiag('watchdog reload #'+adGuard.recoveries+' di '+startAt.toFixed(1)+'dtk ('+reason+')',
+    {id:adGuard.expectedId,phase:adGuard.phase});
+  try{ytApplyMute(true);
+    try{ytPlayer.loadVideoById({videoId:adGuard.expectedId,startSeconds:startAt});}
+    catch(e){ytPlayer.loadVideoById(adGuard.expectedId,startAt);}
+    ytApplyMute(true);ytPlayer.playVideo();
+  }catch(e){songDiag('watchdog reload gagal: '+e.message);}
+  renderSongBar();return true;
+}
 function durClose(a,b){return a>0&&b>0&&Math.abs(a-b)<=Math.max(15,b*.2);}
 function adGuardPoll(){
   if(!ytReady||!ytPlayer||!nowPlaying||!nowPlaying.ytId)return;
@@ -623,13 +666,16 @@ function adGuardPoll(){
   const playing=state===1;
   if(adGuard.phase==='guard'||adGuard.phase==='ad'){
     if(playing&&idOk&&durOk){
-      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.confirmedEver=true;adGuard.lastTime=t;adGuard.lastGoodTime=Math.max(adGuard.lastGoodTime,t);adGuard.lastProgressAt=Date.now();adGuard.stallSince=0;adGuard.stallKey='';adGuard.endedAt=0;
       adGuardSet('song','lagu terkonfirmasi, suara dibuka');
     }else if(playing&&vid&&vid===adGuard.expectedId&&dur>=60&&Date.now()-adGuard.startedAt>6000){
-      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.confirmedEver=true;adGuard.lastTime=t;adGuard.lastGoodTime=Math.max(adGuard.lastGoodTime,t);adGuard.lastProgressAt=Date.now();adGuard.stallSince=0;adGuard.stallKey='';adGuard.endedAt=0;
       adGuardSet('song','video_id cocok + durasi panjang');
+    }else if(playing&&vid&&vid===adGuard.expectedId&&dur>=30&&Date.now()-adGuard.startedAt>20000){
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.confirmedEver=true;adGuard.lastTime=t;adGuard.lastGoodTime=Math.max(adGuard.lastGoodTime,t);adGuard.lastProgressAt=Date.now();adGuard.stallSince=0;adGuard.stallKey='';adGuard.endedAt=0;
+      adGuardSet('song','video_id cocok 20dtk (durasi beda versi)');
     }else if(Date.now()-adGuard.startedAt>90000&&playing&&idOk){
-      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.confirmedEver=true;adGuard.lastTime=t;adGuard.lastGoodTime=Math.max(adGuard.lastGoodTime,t);adGuard.lastProgressAt=Date.now();adGuard.stallSince=0;adGuard.stallKey='';adGuard.endedAt=0;
       adGuardSet('song','failsafe 90dtk, suara dibuka');
     }else if(playing&&adGuard.phase==='guard'&&Date.now()-adGuard.startedAt>2500){
       adGuardSet('ad',vid&&vid!==adGuard.expectedId?'video_id beda':'durasi tidak cocok lagu');
@@ -640,6 +686,58 @@ function adGuardPoll(){
       adGuard.startedAt=Date.now();
       adGuardSet('ad','mid-roll terdeteksi');
     }else if(playing){adGuard.lastTime=t;}
+  }
+  /* ---------- WATCHDOG lagu terhenti ----------
+     Dulu tidak ada pemulihan sama sekali: PAUSED/BUFFERING/CUED dari
+     YouTube (autoplay policy, jaringan, OBS throttle) membuat lagu
+     berhenti selamanya, dan ENDED saat guard/iklan diabaikan tanpa
+     batas sehingga antrean macet. Sekarang: nudge playVideo dulu,
+     lalu reload video sama di posisi sehat terakhir. */
+  const now=Date.now();
+  if(playing&&vid&&vid===adGuard.expectedId&&t>adGuard.lastGoodTime+0.15&&adGuard.phase==='song'){
+    adGuard.lastGoodTime=t;adGuard.lastProgressAt=now;
+  }
+  if(state===0){ /* ENDED */
+    if(!adGuard.endedAt)adGuard.endedAt=now;
+    if(adGuard.phase==='song'&&now-adGuard.endedAt>1500){
+      finishSong('ENDED terdeteksi polling');return;
+    }
+    if((adGuard.phase==='guard'||adGuard.phase==='ad')&&now-adGuard.endedAt>WD.endedStuck){
+      const nearEnd=adGuard.confirmedEver&&adGuard.songDur>0&&adGuard.lastGoodTime>=adGuard.songDur-6;
+      songDiag('ENDED macet di fase '+adGuard.phase+' >'+(WD.endedStuck/1000)+'dtk',
+        {lastGood:adGuard.lastGoodTime,songDur:adGuard.songDur,nearEnd});
+      if(nearEnd){finishSong('ENDED di akhir lagu');return;}
+      ytReloadAt(adGuard.lastGoodTime,'ENDED saat guard/iklan tidak berlanjut');
+      return;
+    }
+  }else if(adGuard.endedAt&&playing){adGuard.endedAt=0;}
+  const frozen=playing&&adGuard.phase==='song'&&adGuard.lastProgressAt>0&&
+    now-adGuard.lastProgressAt>WD.frozenNudge&&t<=adGuard.lastGoodTime+0.15;
+  const stallKey=state===2||state===5||state===-1?'paused':
+    state===3?'buffering':frozen?'frozen':'';
+  if(stallKey){
+    if(adGuard.stallKey!==stallKey){adGuard.stallKey=stallKey;adGuard.stallSince=now;adGuard.nudgedAt=0;
+      songDiag('watchdog: lagu '+stallKey+' (state '+state+', fase '+adGuard.phase+
+        ', posisi '+t.toFixed(1)+'dtk)');}
+    const stalledFor=now-adGuard.stallSince;
+    const inSong=adGuard.phase==='song';
+    const nudgeAt=stallKey==='buffering'?(inSong?WD.bufferNudge:WD.guardReload)
+      :stallKey==='frozen'?0:(inSong?WD.pauseNudge:WD.guardNudge);
+    const reloadAt=stallKey==='buffering'?(inSong?WD.bufferReload:WD.guardReload+8000)
+      :stallKey==='frozen'?WD.frozenReload:(inSong?WD.pauseReload:WD.guardReload);
+    if(stalledFor>=reloadAt&&now-adGuard.lastRecoverAt>4000){
+      ytReloadAt(adGuard.lastGoodTime,stallKey+' '+(stalledFor/1000).toFixed(0)+'dtk');
+      return;
+    }
+    if(nudgeAt&&stalledFor>=nudgeAt&&!adGuard.nudgedAt){
+      adGuard.nudgedAt=now;
+      songDiag('watchdog: nudge playVideo ('+stallKey+')');
+      try{ytPlayer.playVideo();}catch(e){}
+    }
+  }else if(adGuard.stallKey&&(playing&&!frozen)){
+    songDiag('watchdog: pulih dari '+adGuard.stallKey);
+    adGuard.stallKey='';adGuard.stallSince=0;adGuard.nudgedAt=0;
+    if(adGuard.phase==='song'){adGuard.lastGoodTime=Math.max(adGuard.lastGoodTime,t);adGuard.lastProgressAt=now;}
   }
   ytApplyMute();
 }
@@ -660,14 +758,23 @@ window.onYouTubeIframeAPIReady=function(){
       onReady:()=>{ytReady=true;log('▶️ YouTube player siap');
         if(nowPlaying&&nowPlaying.ytId&&ytState!==1)ytPlay(nowPlaying.ytId);},
       onStateChange:e=>{ytState=e.data;
+        songDiag('state YouTube -> '+e.data+' (fase '+adGuard.phase+')');
         if(e.data===YT.PlayerState.ENDED&&nowPlaying&&nowPlaying.ytId){
           if(adGuard.phase==='guard'||adGuard.phase==='ad'){
-            log('ad-guard: ENDED saat iklan/guard, diabaikan');adGuardPoll();
-          }else{adGuardReset();nowPlaying=null;renderSongBar();playNextSong();}}},
-      onError:e=>{log('YouTube error '+e.data+', fallback preview');adGuardReset();
-        if(nowPlaying&&nowPlaying.ytId&&nowPlaying.previewUrl){
-          nowPlaying.ytId=null;playPreview(nowPlaying);}
-        else if(nowPlaying){nowPlaying=null;renderSongBar();playNextSong();}}
+            /* ENDED iklan biasanya diikuti lagu; watchdog yang memutuskan
+               bila macet, jangan diabaikan selamanya. */
+            if(!adGuard.endedAt)adGuard.endedAt=Date.now();
+            log('ad-guard: ENDED saat iklan/guard, menunggu kelanjutan');adGuardPoll();
+          }else finishSong('ENDED');}},
+      onError:e=>{
+        songDiag('YouTube error '+e.data+' (101/150=embed dilarang, 100=hilang/privat)');
+        if(nowPlaying&&nowPlaying.ytId){
+          const rest=(nowPlaying.ytCandidates||[]).filter(id=>id!==nowPlaying.ytId);
+          if(rest.length){nowPlaying.ytCandidates=rest;nowPlaying.ytId=rest[0];
+            songDiag('coba kandidat YouTube berikutnya: '+rest[0]);
+            ytPlay(rest[0]);renderSongBar();return;}
+          ytGiveUp('error '+e.data+', kandidat habis');
+        }}
     }});
 };
 function ytPlay(id){
@@ -676,6 +783,9 @@ function ytPlay(id){
   adGuard.expectedDur=(item&&item.expectedDur)||0;
   adGuard.songDur=0;adGuard.lastTime=0;adGuard.lastPct=0;
   adGuard.startedAt=Date.now();adGuard.manualMute=false;
+  adGuard.confirmedEver=false;adGuard.lastGoodTime=0;adGuard.lastProgressAt=Date.now();
+  adGuard.stallSince=0;adGuard.stallKey='';adGuard.nudgedAt=0;adGuard.recoveries=0;
+  adGuard.lastRecoverAt=0;adGuard.endedAt=0;
   adGuard.phase='guard';adGuard.reason='menunggu lagu terkonfirmasi';
   if(!ytReady||!ytPlayer){log('YouTube player belum siap, antre');return;}
   try{ytApplyMute(true);ytPlayer.loadVideoById(id);ytApplyMute(true);ytPlayer.playVideo();}
@@ -717,6 +827,20 @@ function playNextSong(){
 }
 musicAudio.addEventListener('ended',()=>{if(nowPlaying&&!nowPlaying.ytId){nowPlaying=null;renderSongBar();playNextSong();}});
 musicAudio.addEventListener('error',()=>{if(nowPlaying&&!nowPlaying.ytId){nowPlaying=null;renderSongBar();playNextSong();}});
+/* watchdog preview iTunes: paused tak sengaja -> play lagi, macet lama -> lanjut */
+let previewStallSince=0,previewNudged=false;
+setInterval(()=>{
+  if(!nowPlaying||nowPlaying.ytId||!musicAudio.src){previewStallSince=0;previewNudged=false;return;}
+  if(musicAudio.paused&&!musicAudio.ended){
+    if(!previewStallSince){previewStallSince=Date.now();previewNudged=false;}
+    const stalledFor=Date.now()-previewStallSince;
+    if(stalledFor>12000){songDiag('preview macet >12dtk, lanjut antrean');
+      previewStallSince=0;nowPlaying=null;renderSongBar();playNextSong();}
+    else if(stalledFor>4000&&!previewNudged){previewNudged=true;
+      songDiag('watchdog: preview paused, play lagi');
+      const p=musicAudio.play();if(p&&p.catch)p.catch(()=>{});}
+  }else{previewStallSince=0;previewNudged=false;}
+},1000);
 /* ducking + progress: volume turun saat Remy bicara */
 setInterval(()=>{
   const talking=!!curAudio||(speakingItem&&speakingItem.state==='speaking');
@@ -731,8 +855,10 @@ async function searchSongYT(title){
   const r=await fetch('https://remy-live-api.vercel.app/api/ytsearch?q='+encodeURIComponent(title));
   if(!r.ok)throw new Error('ytsearch '+r.status);
   const d=await r.json();
-  const hit=d&&d.results&&d.results[0];
-  return hit?{ytId:hit.videoId,title:hit.title||title,artist:''}:null;
+  const results=(d&&d.results)||[];
+  const hit=results[0];
+  return hit?{ytId:hit.videoId,title:hit.title||title,artist:'',
+    candidates:results.map(r=>r.videoId).filter(Boolean)}:null;
 }
 async function searchSong(title){
   const url='https://itunes.apple.com/search?term='+encodeURIComponent(title)+
@@ -755,7 +881,8 @@ async function requestSong(user,title,commentEl){
   }
   const found={title:(prev&&prev.title)||yt.title,artist:(prev&&prev.artist)||''};
   const item={user,title:found.title,artist:found.artist,
-    ytId:yt?yt.ytId:null,previewUrl:prev?prev.previewUrl:null,
+    ytId:yt?yt.ytId:null,ytCandidates:yt?(yt.candidates||[yt.ytId]):[],
+    previewUrl:prev?prev.previewUrl:null,
     expectedDur:(prev&&prev.duration)||0,boosted:false};
   songQueue.push(item);
   const pos=nowPlaying?songQueue.length:0;
@@ -858,7 +985,9 @@ window.RemyLive={
   toggleSongMute:force=>toggleSongMute(force),
   _ytState:()=>({ready:ytReady,state:ytState,vol:Math.round(ytVol),nowYt:nowPlaying?nowPlaying.ytId:null,
     adPhase:adGuard.phase,adReason:adGuard.reason,muted:adGuardMuted(),manualMute:adGuard.manualMute,
-    expectedDur:adGuard.expectedDur,songDur:adGuard.songDur}),
+    expectedDur:adGuard.expectedDur,songDur:adGuard.songDur,
+    lastGoodTime:adGuard.lastGoodTime,stallKey:adGuard.stallKey,
+    recoveries:adGuard.recoveries,confirmedEver:adGuard.confirmedEver}),
   _queueState:()=>({speaking:speakingItem?speakingItem.user:null,
     waiting:replyQueue.map(it=>({user:it.user,kind:it.kind,priority:it.priority}))})
 };
