@@ -158,20 +158,53 @@
   #soundGate .big{font-size:26px;font-weight:900;margin-bottom:8px}
   #soundGate .small{font-size:15px;opacity:.85;line-height:1.5}
   @media(max-width:820px){body{flex-direction:column}#stageCol{width:min(430px,94vw)}#viewerBox{position:sticky;bottom:8px;z-index:60}}
+
+  /* ---------- RAPIIH TEKS + SKALA STAGE (V4) ---------- */
+  #stageWrap{container-type:inline-size}
+  #title{max-width:62%}
+  #title h1{font-size:5.6cqw;overflow-wrap:break-word}
+  #title p{font-size:2.9cqw;overflow-wrap:break-word}
+  #liveBadge,#testBadge{font-size:3.1cqw;white-space:nowrap}
+  #viewerCount,#aiStatus{font-size:2.9cqw;max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #guide{font-size:2.9cqw;overflow:hidden}
+  #guide b{font-size:3cqw}
+  #guide .gRow{white-space:normal;overflow-wrap:break-word}
+  #guide .gRow b{font-size:2.9cqw}
+  #relayStatus{font-size:2.7cqw;white-space:normal;overflow-wrap:break-word}
+  #queueEmpty{font-size:3.1cqw;overflow-wrap:break-word;overflow:hidden}
+  #queueEmpty b{font-size:3.5cqw}
+  #queueBar .qTitle,#songBar .sTitle{font-size:2.9cqw}
+  .qChip{font-size:2.7cqw;min-width:0}
+  .qChip b{flex:0 1 auto;min-width:0;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .qChip .qText{font-size:2.7cqw}
+  .qChip .qStatus{font-size:2.6cqw}
+  .qMore,#songBar .sMore{font-size:2.6cqw}
+  #songBar .now{font-size:2.9cqw}
+  #songBar .next{font-size:2.7cqw}
+  #songBar .next .sRow{min-width:0}
+  #songBar .note{font-size:2.6cqw}
+  #speech{font-size:3.5cqw;overflow-wrap:anywhere;overflow:hidden}
+  #banner .big{font-size:7.4cqw;overflow-wrap:break-word}
+  #banner .sub{font-size:4cqw;overflow-wrap:break-word}
+  .cmt{font-size:3.1cqw;overflow-wrap:anywhere}
+  #boostToast{font-size:4.4cqw;max-width:92%;white-space:normal;text-align:center;overflow-wrap:break-word}
+  #hint{font-size:2.6cqw;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #ytWrap{position:absolute;left:-9999px;top:0;width:320px;height:180px;opacity:.01;pointer-events:none}
 </style>
 </head>
 <body>
 
 <div id="stageCol"><div id="stageWrap"><div id="stage">
+  <div id="ytWrap"><div id="ytPlayer"></div></div>
   <div id="moon"></div>
   <div id="floor"></div>
   <header>
     <div id="leftHead"><div id="liveBadge"><i></i>LIVE</div><div id="testBadge">🧪 TEST LIVE</div></div>
-    <div id="title"><h1>LIVE bareng Remy</h1><p>ngobrol • fakta seru • request lagu: *lagu &lt;judul&gt;</p></div>
+    <div id="title"><h1>LIVE bareng Remy</h1><p>ngobrol • fakta • *lagu &lt;judul&gt;</p></div>
   </header>
   <div id="viewerCount">👁 <span id="viewers">128</span> menonton</div>
   <div id="aiStatus">🤖 AI: siap dicoba</div>
-  <div id="guide"><b>👋 Cara ikut seru-seruan:</b><div class="gRow">🔎 Ketik <b>"fakta"</b> → fakta sains</div><div class="gRow">🎵 <b>*lagu &lt;judul&gt;</b> → request lagu</div><div class="gRow">💬 Komentar biasa → dibalas Remy</div><div id="relayStatus">📡 relay: menyambung…</div></div>
+  <div id="guide"><b>👋 Cara ikut seru-seruan:</b><div class="gRow">🔎 Ketik <b>"fakta"</b> → fakta sains</div><div class="gRow">🎵 <b>*lagu &lt;judul&gt;</b> → lagu full</div><div class="gRow">💬 Komentar → dibalas Remy</div><div id="relayStatus">📡 relay: menyambung…</div></div>
   <div id="queuePanel">
     <div id="queueEmpty"><b>💬 Antrean Remy</b>Komentar &amp; request lagu penonton akan antre di sini.<br>Coba ketik komentar, “fakta dong!”, atau *lagu &lt;judul&gt;!</div>
     <div id="queueBar"></div>
@@ -522,10 +555,11 @@ function fxTick(){
 
 
 /* ---------- request lagu: "*lagu <judul>" ----------
-   Sumber: iTunes Search API (gratis, tanpa key) -> preview resmi
-   ±30 detik, BUKAN lagu penuh. Lagu yang sedang terputar selalu
-   diselesaikan dulu; berikutnya diputar otomatis. Gift dari akun
-   yang punya request di antrean memajukan request-nya 1 posisi. */
+   Sumber utama: YouTube embed full via IFrame Player API resmi
+   (pencarian lewat backend remy-live-api /api/ytsearch, tanpa key).
+   Fallback: iTunes preview ±30 detik bila YouTube gagal.
+   Lagu yang sedang terputar diselesaikan dulu; gift dari requester
+   memajukan request-nya 1 posisi. Ducking saat Remy bicara. */
 const songQueue=[];let nowPlaying=null;
 const musicAudio=new Audio();musicAudio.preload='auto';musicAudio.volume=.85;
 const songBarEl=document.querySelector('#songBar');
@@ -535,13 +569,47 @@ function boostToast(msg){
   if(!boostEl)return;boostEl.textContent=msg;boostEl.classList.add('show');
   clearTimeout(boostTimer);boostTimer=setTimeout(()=>boostEl.classList.remove('show'),2600);
 }
+/* --- YouTube IFrame Player --- */
+let ytPlayer=null,ytReady=false,ytVol=85,ytState=-1;
+(function loadYT(){
+  const t=document.createElement('script');t.src='https://www.youtube.com/iframe_api';
+  document.head.appendChild(t);
+})();
+window.onYouTubeIframeAPIReady=function(){
+  ytPlayer=new YT.Player('ytPlayer',{width:320,height:180,
+    playerVars:{autoplay:0,controls:0,rel:0,playsinline:1,modestbranding:1},
+    events:{
+      onReady:()=>{ytReady=true;log('▶️ YouTube player siap');
+        if(nowPlaying&&nowPlaying.ytId&&ytState!==1)ytPlay(nowPlaying.ytId);},
+      onStateChange:e=>{ytState=e.data;
+        if(e.data===YT.PlayerState.ENDED&&nowPlaying&&nowPlaying.ytId){
+          nowPlaying=null;renderSongBar();playNextSong();}},
+      onError:e=>{log('YouTube error '+e.data+', fallback preview');
+        if(nowPlaying&&nowPlaying.ytId&&nowPlaying.previewUrl){
+          nowPlaying.ytId=null;playPreview(nowPlaying);}
+        else if(nowPlaying){nowPlaying=null;renderSongBar();playNextSong();}}
+    }});
+};
+function ytPlay(id){
+  if(!ytReady||!ytPlayer){log('YouTube player belum siap, antre');return;}
+  try{ytPlayer.loadVideoById(id);ytPlayer.setVolume(ytVol);ytPlayer.playVideo();}catch(e){log('yt play gagal '+e.message);}
+}
+function playPreview(item){
+  musicAudio.src=item.previewUrl;
+  const p=musicAudio.play();if(p&&p.catch)p.catch(()=>{log('musik gagal diputar (autoplay?)');});
+}
+function songProgress(){
+  if(nowPlaying&&nowPlaying.ytId&&ytReady&&ytPlayer&&ytPlayer.getDuration){
+    const d=ytPlayer.getDuration();return d?Math.min(100,ytPlayer.getCurrentTime()/d*100):0;}
+  return nowPlaying&&musicAudio.duration?Math.min(100,musicAudio.currentTime/musicAudio.duration*100):0;
+}
 function renderSongBar(){
   if(!songBarEl)return;
   if(!nowPlaying&&!songQueue.length){songBarEl.classList.remove('show');songBarEl.innerHTML='';return;}
   songBarEl.classList.add('show');
-  const pct=nowPlaying&&musicAudio.duration?Math.min(100,musicAudio.currentTime/musicAudio.duration*100):0;
+  const pct=songProgress();
   const MAX_SONGS=8;
-  songBarEl.innerHTML='<div class="sTitle">🎵 Antrean lagu'+(songQueue.length?' ('+songQueue.length+')':'')+(songQueue.length>MAX_SONGS?' +'+(songQueue.length-MAX_SONGS)+' lainnya':'')+' <span class="note">preview ±30dtk</span></div>'+
+  songBarEl.innerHTML='<div class="sTitle">🎵 Antrean lagu'+(songQueue.length?' ('+songQueue.length+')':'')+(songQueue.length>MAX_SONGS?' +'+(songQueue.length-MAX_SONGS)+' lainnya':'')+' <span class="note">'+(nowPlaying&&nowPlaying.ytId?'full ▶ YouTube':'preview ±30dtk')+'</span></div>'+
     (nowPlaying?'<div class="now">▶ <b>'+esc(nowPlaying.title)+'</b>'+
       (nowPlaying.artist?' — '+esc(nowPlaying.artist):'')+' · @'+esc(nowPlaying.user)+'</div>'+
       '<div class="prog"><i style="width:'+pct+'%"></i></div>':'')+
@@ -553,20 +621,29 @@ function renderSongBar(){
 function playNextSong(){
   if(nowPlaying||!songQueue.length){renderSongBar();return;}
   nowPlaying=songQueue.shift();nowPlaying.boosted=false;
-  musicAudio.src=nowPlaying.previewUrl;
-  const p=musicAudio.play();if(p&&p.catch)p.catch(()=>{log('musik gagal diputar (autoplay?)');});
-  log('▶️ lagu: '+nowPlaying.title+' request @'+nowPlaying.user);
+  if(nowPlaying.ytId)ytPlay(nowPlaying.ytId);else playPreview(nowPlaying);
+  log('▶️ lagu: '+nowPlaying.title+' request @'+nowPlaying.user+(nowPlaying.ytId?' (YouTube full)':' (preview)'));
   renderSongBar();
 }
-musicAudio.addEventListener('ended',()=>{nowPlaying=null;renderSongBar();playNextSong();});
-musicAudio.addEventListener('error',()=>{if(nowPlaying){nowPlaying=null;renderSongBar();playNextSong();}});
+musicAudio.addEventListener('ended',()=>{if(nowPlaying&&!nowPlaying.ytId){nowPlaying=null;renderSongBar();playNextSong();}});
+musicAudio.addEventListener('error',()=>{if(nowPlaying&&!nowPlaying.ytId){nowPlaying=null;renderSongBar();playNextSong();}});
 /* ducking + progress: volume turun saat Remy bicara */
 setInterval(()=>{
   const talking=!!curAudio||(speakingItem&&speakingItem.state==='speaking');
   const target=talking?.14:.85;
   musicAudio.volume+=(target-musicAudio.volume)*.35;
+  const ytTarget=talking?14:85;
+  if(Math.abs(ytVol-ytTarget)>1){ytVol+=(ytTarget-ytVol)*.35;
+    if(ytReady&&ytPlayer&&ytPlayer.setVolume)try{ytPlayer.setVolume(Math.round(ytVol));}catch(e){}}
   if(nowPlaying)renderSongBar();
 },220);
+async function searchSongYT(title){
+  const r=await fetch('https://remy-live-api.vercel.app/api/ytsearch?q='+encodeURIComponent(title));
+  if(!r.ok)throw new Error('ytsearch '+r.status);
+  const d=await r.json();
+  const hit=d&&d.results&&d.results[0];
+  return hit?{ytId:hit.videoId,title:hit.title||title,artist:''}:null;
+}
 async function searchSong(title){
   const url='https://itunes.apple.com/search?term='+encodeURIComponent(title)+
     '&entity=song&limit=5&country=ID';
@@ -577,21 +654,24 @@ async function searchSong(title){
 }
 async function requestSong(user,title,commentEl){
   express('surprised',900);setTimeout(()=>express('happy',1800),650);
-  let found=null;
-  try{found=await searchSong(title);}catch(e){found=null;}
-  if(!found){
+  let yt=null,prev=null;
+  try{yt=await searchSongYT(title);}catch(e){yt=null;}
+  try{prev=await searchSong(title);}catch(e){prev=null;}
+  if(!yt&&!prev){
     enqueueReply('comment',user,
       {user,display:'*lagu '+title,command:true,comment:'Penonton request lagu "'+title+'" tapi lagunya tidak ditemukan. Sampaikan singkat dengan ramah bahwa lagunya tidak ketemu, minta coba judul lain.',type:'comment'},
       null,()=>{say('Yah, lagu “'+title+'” nggak ketemu, @'+user+' 😢 Coba judul lain ya!',4200);return 4200;},false,commentEl);
     log('lagu tidak ketemu: '+title);return false;
   }
-  const item={user,title:found.title,artist:found.artist,previewUrl:found.previewUrl,boosted:false};
+  const found={title:(prev&&prev.title)||yt.title,artist:(prev&&prev.artist)||''};
+  const item={user,title:found.title,artist:found.artist,
+    ytId:yt?yt.ytId:null,previewUrl:prev?prev.previewUrl:null,boosted:false};
   songQueue.push(item);
-  const pos=nowPlaying?songQueue.length:0; /* 0 = langsung diputar */
+  const pos=nowPlaying?songQueue.length:0;
   renderSongBar();playNextSong();
   const posTxt=pos===0?'langsung kuputar sekarang':'masuk antrean nomor '+pos;
   enqueueReply('comment',user,
-    {user,display:'*lagu '+found.title,command:true,comment:'Penonton @'+user+' request lagu "'+found.title+'" oleh '+found.artist+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
+    {user,display:'*lagu '+found.title,command:true,comment:'Penonton @'+user+' request lagu "'+found.title+'"'+(found.artist?' oleh '+found.artist:'')+'. Lagu '+posTxt+'. Konfirmasi singkat dengan ceria.',type:'comment'},
     null,()=>{say('Siap @'+user+'! 🎵 “'+found.title+'” '+posTxt+'!',4200);return 4200;},false,commentEl);
   log('request lagu @'+user+': '+found.title+' posisi '+(pos===0?'putar':pos));
   return true;
@@ -684,6 +764,7 @@ window.RemyLive={
   requestSong:(user,title)=>requestSong(user,title),
   _songState:()=>({nowPlaying:nowPlaying?{title:nowPlaying.title,user:nowPlaying.user}:null,
     queue:songQueue.map(q=>({title:q.title,user:q.user})),volume:musicAudio.volume}),
+  _ytState:()=>({ready:ytReady,state:ytState,vol:Math.round(ytVol),nowYt:nowPlaying?nowPlaying.ytId:null}),
   _queueState:()=>({speaking:speakingItem?speakingItem.user:null,
     waiting:replyQueue.map(it=>({user:it.user,kind:it.kind,priority:it.priority}))})
 };
@@ -768,7 +849,7 @@ if(new URLSearchParams(location.search).get('panel')==='0')hideBtn.click();
     gate.addEventListener('click',()=>{
       gate.classList.remove('show');
       try{const a=new Audio();a.play().catch(()=>{});}catch(e){}
-      if(musicAudio&&nowPlaying)musicAudio.play().catch(()=>{});
+      if(nowPlaying&&nowPlaying.ytId&&ytReady)ytPlay(nowPlaying.ytId);else if(musicAudio&&nowPlaying)musicAudio.play().catch(()=>{});
       log('suara diaktifkan');
     },{once:true});
   }
