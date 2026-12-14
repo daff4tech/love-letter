@@ -571,6 +571,84 @@ function boostToast(msg){
 }
 /* --- YouTube IFrame Player --- */
 let ytPlayer=null,ytReady=false,ytVol=85,ytState=-1;
+/* --- Mute iklan otomatis (heuristik, API resmi tidak punya sinyal iklan) ---
+   YouTube IFrame API tidak menyediakan state/event iklan. Strategi:
+   1) Setiap lagu YouTube dimulai dalam keadaan MUTE (pre-roll tidak terdengar).
+   2) Polling 200ms: lagu dianggap benar-benar mulai hanya bila state PLAYING,
+      getVideoData().video_id == video yang diminta, dan getDuration() cocok
+      dengan durasi lagu yang diharapkan (metadata iTunes) atau >=45 detik
+      bila durasi tidak diketahui. Saat itu unmute + volume ducking dipulihkan.
+   3) Mid-roll: sesudah lagu terkonfirmasi, bila video_id berubah / durasi
+      berubah jauh / currentTime melompat mundur, dianggap iklan -> mute lagi
+      sampai metadata lagu kembali cocok.
+   4) Failsafe: guard >90 detik dengan video_id cocok -> unmute (jangan sampai
+      lagu bisu selamanya karena metadata meleset). Manual: tombol panel /
+      RemyLive.toggleSongMute() / tombol M.
+   Batas jujur: bila YouTube melaporkan video_id+durasi lagu utama selama
+   iklan, heuristik ini tidak bisa membedakannya dan iklan bisa terdengar. */
+const adGuard={phase:'idle',expectedId:null,expectedDur:0,songDur:0,startedAt:0,
+  confirmedAt:0,lastTime:0,lastPct:0,manualMute:false,muted:false,reason:''};
+function adGuardMuted(){return adGuard.manualMute||adGuard.phase==='guard'||adGuard.phase==='ad';}
+let ytAppliedMuted=null,ytAppliedVol=-1;
+function ytApplyMute(force){
+  if(!ytReady||!ytPlayer)return;
+  const m=adGuardMuted(),v=m?0:Math.round(ytVol);
+  if(!force&&ytAppliedMuted===m&&ytAppliedVol===v)return;
+  ytAppliedMuted=m;ytAppliedVol=v;
+  try{
+    if(m){if(ytPlayer.mute)ytPlayer.mute();if(ytPlayer.setVolume)ytPlayer.setVolume(0);}
+    else{if(ytPlayer.unMute)ytPlayer.unMute();if(ytPlayer.setVolume)ytPlayer.setVolume(Math.round(ytVol));}
+  }catch(e){}
+  adGuard.muted=m;
+}
+function adGuardSet(phase,reason){
+  if(adGuard.phase!==phase){adGuard.phase=phase;adGuard.reason=reason||'';
+    log('🔇 ad-guard: '+phase+(reason?' ('+reason+')':''));renderSongBar();}
+  ytApplyMute();
+}
+function adGuardReset(){adGuard.phase='idle';adGuard.expectedId=null;adGuard.expectedDur=0;
+  adGuard.songDur=0;adGuard.lastTime=0;adGuard.lastPct=0;adGuard.manualMute=false;ytApplyMute();}
+function durClose(a,b){return a>0&&b>0&&Math.abs(a-b)<=Math.max(15,b*.2);}
+function adGuardPoll(){
+  if(!ytReady||!ytPlayer||!nowPlaying||!nowPlaying.ytId)return;
+  if(adGuard.phase==='idle')return;
+  let state=-1,dur=0,t=0,vid='';
+  try{state=ytPlayer.getPlayerState?ytPlayer.getPlayerState():ytState;}catch(e){}
+  try{dur=ytPlayer.getDuration?ytPlayer.getDuration()||0:0;}catch(e){}
+  try{t=ytPlayer.getCurrentTime?ytPlayer.getCurrentTime()||0:0;}catch(e){}
+  try{const vd=ytPlayer.getVideoData?ytPlayer.getVideoData():null;vid=(vd&&vd.video_id)||'';}catch(e){}
+  const idOk=!vid||vid===adGuard.expectedId;
+  const exp=adGuard.songDur||adGuard.expectedDur;
+  const durOk=exp>0?durClose(dur,exp):dur>=45;
+  const playing=state===1;
+  if(adGuard.phase==='guard'||adGuard.phase==='ad'){
+    if(playing&&idOk&&durOk){
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuardSet('song','lagu terkonfirmasi, suara dibuka');
+    }else if(playing&&vid&&vid===adGuard.expectedId&&dur>=60&&Date.now()-adGuard.startedAt>6000){
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuardSet('song','video_id cocok + durasi panjang');
+    }else if(Date.now()-adGuard.startedAt>90000&&playing&&idOk){
+      adGuard.songDur=dur;adGuard.confirmedAt=Date.now();adGuard.lastTime=t;
+      adGuardSet('song','failsafe 90dtk, suara dibuka');
+    }else if(playing&&adGuard.phase==='guard'&&Date.now()-adGuard.startedAt>2500){
+      adGuardSet('ad',vid&&vid!==adGuard.expectedId?'video_id beda':'durasi tidak cocok lagu');
+    }
+  }else if(adGuard.phase==='song'){
+    const timeJumpBack=adGuard.lastTime>5&&t<adGuard.lastTime-3;
+    if(playing&&((vid&&vid!==adGuard.expectedId)||(dur>0&&exp>0&&!durClose(dur,exp))||timeJumpBack)){
+      adGuard.startedAt=Date.now();
+      adGuardSet('ad','mid-roll terdeteksi');
+    }else if(playing){adGuard.lastTime=t;}
+  }
+  ytApplyMute();
+}
+setInterval(adGuardPoll,200);
+function toggleSongMute(force){
+  adGuard.manualMute=typeof force==='boolean'?force:!adGuard.manualMute;
+  log(adGuard.manualMute?'🔇 lagu dimute manual':'🔊 mute manual dibuka');
+  ytApplyMute();renderSongBar();return adGuard.manualMute;
+}
 (function loadYT(){
   const t=document.createElement('script');t.src='https://www.youtube.com/iframe_api';
   document.head.appendChild(t);
@@ -583,16 +661,25 @@ window.onYouTubeIframeAPIReady=function(){
         if(nowPlaying&&nowPlaying.ytId&&ytState!==1)ytPlay(nowPlaying.ytId);},
       onStateChange:e=>{ytState=e.data;
         if(e.data===YT.PlayerState.ENDED&&nowPlaying&&nowPlaying.ytId){
-          nowPlaying=null;renderSongBar();playNextSong();}},
-      onError:e=>{log('YouTube error '+e.data+', fallback preview');
+          if(adGuard.phase==='guard'||adGuard.phase==='ad'){
+            log('ad-guard: ENDED saat iklan/guard, diabaikan');adGuardPoll();
+          }else{adGuardReset();nowPlaying=null;renderSongBar();playNextSong();}}},
+      onError:e=>{log('YouTube error '+e.data+', fallback preview');adGuardReset();
         if(nowPlaying&&nowPlaying.ytId&&nowPlaying.previewUrl){
           nowPlaying.ytId=null;playPreview(nowPlaying);}
         else if(nowPlaying){nowPlaying=null;renderSongBar();playNextSong();}}
     }});
 };
 function ytPlay(id){
+  const item=(nowPlaying&&nowPlaying.ytId===id)?nowPlaying:null;
+  adGuard.expectedId=id;
+  adGuard.expectedDur=(item&&item.expectedDur)||0;
+  adGuard.songDur=0;adGuard.lastTime=0;adGuard.lastPct=0;
+  adGuard.startedAt=Date.now();adGuard.manualMute=false;
+  adGuard.phase='guard';adGuard.reason='menunggu lagu terkonfirmasi';
   if(!ytReady||!ytPlayer){log('YouTube player belum siap, antre');return;}
-  try{ytPlayer.loadVideoById(id);ytPlayer.setVolume(ytVol);ytPlayer.playVideo();}catch(e){log('yt play gagal '+e.message);}
+  try{ytApplyMute(true);ytPlayer.loadVideoById(id);ytApplyMute(true);ytPlayer.playVideo();}
+  catch(e){log('yt play gagal '+e.message);}
 }
 function playPreview(item){
   musicAudio.src=item.previewUrl;
@@ -600,7 +687,10 @@ function playPreview(item){
 }
 function songProgress(){
   if(nowPlaying&&nowPlaying.ytId&&ytReady&&ytPlayer&&ytPlayer.getDuration){
-    const d=ytPlayer.getDuration();return d?Math.min(100,ytPlayer.getCurrentTime()/d*100):0;}
+    if(adGuard.phase==='guard'||adGuard.phase==='ad')return adGuard.lastPct;
+    const d=ytPlayer.getDuration();
+    const pct=d?Math.min(100,ytPlayer.getCurrentTime()/d*100):0;
+    adGuard.lastPct=pct;return pct;}
   return nowPlaying&&musicAudio.duration?Math.min(100,musicAudio.currentTime/musicAudio.duration*100):0;
 }
 function renderSongBar(){
@@ -609,7 +699,7 @@ function renderSongBar(){
   songBarEl.classList.add('show');
   const pct=songProgress();
   const MAX_SONGS=8;
-  songBarEl.innerHTML='<div class="sTitle">🎵 Antrean lagu'+(songQueue.length?' ('+songQueue.length+')':'')+(songQueue.length>MAX_SONGS?' +'+(songQueue.length-MAX_SONGS)+' lainnya':'')+' <span class="note">'+(nowPlaying&&nowPlaying.ytId?'full ▶ YouTube':'preview ±30dtk')+'</span></div>'+
+  songBarEl.innerHTML='<div class="sTitle">🎵 Antrean lagu'+(songQueue.length?' ('+songQueue.length+')':'')+(songQueue.length>MAX_SONGS?' +'+(songQueue.length-MAX_SONGS)+' lainnya':'')+' <span class="note">'+(nowPlaying&&nowPlaying.ytId?(adGuard.manualMute?'🔇 dimute manual':(adGuard.phase==='ad'?'🔇 iklan, suara dimatikan':(adGuard.phase==='guard'?'🔇 menunggu lagu…':'full ▶ YouTube'))):'preview ±30dtk')+'</span></div>'+
     (nowPlaying?'<div class="now">▶ <b>'+esc(nowPlaying.title)+'</b>'+
       (nowPlaying.artist?' — '+esc(nowPlaying.artist):'')+' · @'+esc(nowPlaying.user)+'</div>'+
       '<div class="prog"><i style="width:'+pct+'%"></i></div>':'')+
@@ -633,8 +723,8 @@ setInterval(()=>{
   const target=talking?.14:.85;
   musicAudio.volume+=(target-musicAudio.volume)*.35;
   const ytTarget=talking?14:85;
-  if(Math.abs(ytVol-ytTarget)>1){ytVol+=(ytTarget-ytVol)*.35;
-    if(ytReady&&ytPlayer&&ytPlayer.setVolume)try{ytPlayer.setVolume(Math.round(ytVol));}catch(e){}}
+  if(Math.abs(ytVol-ytTarget)>1)ytVol+=(ytTarget-ytVol)*.35;
+  ytApplyMute();
   if(nowPlaying)renderSongBar();
 },220);
 async function searchSongYT(title){
@@ -650,7 +740,7 @@ async function searchSong(title){
   const r=await fetch(url);if(!r.ok)throw new Error('itunes '+r.status);
   const d=await r.json();
   const hit=(d.results||[]).find(x=>x.previewUrl);
-  return hit?{title:hit.trackName,artist:hit.artistName,previewUrl:hit.previewUrl}:null;
+  return hit?{title:hit.trackName,artist:hit.artistName,previewUrl:hit.previewUrl,duration:hit.trackTimeMillis?hit.trackTimeMillis/1000:0}:null;
 }
 async function requestSong(user,title,commentEl){
   express('surprised',900);setTimeout(()=>express('happy',1800),650);
@@ -665,7 +755,8 @@ async function requestSong(user,title,commentEl){
   }
   const found={title:(prev&&prev.title)||yt.title,artist:(prev&&prev.artist)||''};
   const item={user,title:found.title,artist:found.artist,
-    ytId:yt?yt.ytId:null,previewUrl:prev?prev.previewUrl:null,boosted:false};
+    ytId:yt?yt.ytId:null,previewUrl:prev?prev.previewUrl:null,
+    expectedDur:(prev&&prev.duration)||0,boosted:false};
   songQueue.push(item);
   const pos=nowPlaying?songQueue.length:0;
   renderSongBar();playNextSong();
@@ -764,7 +855,10 @@ window.RemyLive={
   requestSong:(user,title)=>requestSong(user,title),
   _songState:()=>({nowPlaying:nowPlaying?{title:nowPlaying.title,user:nowPlaying.user}:null,
     queue:songQueue.map(q=>({title:q.title,user:q.user})),volume:musicAudio.volume}),
-  _ytState:()=>({ready:ytReady,state:ytState,vol:Math.round(ytVol),nowYt:nowPlaying?nowPlaying.ytId:null}),
+  toggleSongMute:force=>toggleSongMute(force),
+  _ytState:()=>({ready:ytReady,state:ytState,vol:Math.round(ytVol),nowYt:nowPlaying?nowPlaying.ytId:null,
+    adPhase:adGuard.phase,adReason:adGuard.reason,muted:adGuardMuted(),manualMute:adGuard.manualMute,
+    expectedDur:adGuard.expectedDur,songDur:adGuard.songDur}),
   _queueState:()=>({speaking:speakingItem?speakingItem.user:null,
     waiting:replyQueue.map(it=>({user:it.user,kind:it.kind,priority:it.priority}))})
 };
@@ -822,6 +916,9 @@ $('#viewerLike').addEventListener('click',()=>RemyLive.like(viewerName(),5));
 $('#viewerGift').addEventListener('click',()=>RemyLive.gift(viewerName(),'Mawar',1,1));
 $('#viewerFollow').addEventListener('click',()=>RemyLive.follow(viewerName()));
 document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>sim[b.dataset.sim]()));
+document.addEventListener('keydown',e=>{
+  if((e.key==='m'||e.key==='M')&&!/INPUT|TEXTAREA/.test(document.activeElement&&document.activeElement.tagName||''))
+    toggleSongMute();});
 $('#ttsToggle').addEventListener('change',e=>RemyLive.setTTS(e.target.checked));
 const hideBtn=$('#hideBtn');
 hideBtn.addEventListener('click',()=>{document.body.classList.toggle('no-panel');
